@@ -116,8 +116,11 @@ function S.Layer(held, plan)
     for _, piece in ipairs(hold and hold.lit or {}) do
         local entry = Entry(piece.button)
         if entry then
-            entry.label = piece.key and Short(piece.key) or nil
-            if entry.label then Write(entry, entry.label) end
+            -- a button lit twice (its keys sent here and its bar switched in place by one key) keeps its key
+            if piece.key then
+                entry.label = Short(piece.key)
+                Write(entry, entry.label)
+            end
             entry.over:Show()
             lit[piece.button] = entry
         end

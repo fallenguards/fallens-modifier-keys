@@ -410,6 +410,22 @@ fire("PLAYER_REGEN_ENABLED")
 check(M.SetTap(1, true) == true and M.Tap(1) and not M.Toggle(1), "set to a tap again: no longer toggled")
 tap("1"); tap("3")
 check(cast() == 63 and held() == nil and #W.errors == 0, "a tap again: one key, then over; no error line")
+print("== one key, two lines on one bar: its keys sent there and the bar switched in place")
+local own3 = _G.MultiBarBottomRightButton3.HotKey:GetText()
+local slot3 = _G.MultiBarBottomRightButton3.action
+check(M.AddLine(2) == true and M.SetLine(2, 2, "MultiBarBottomRightButton", "MultiBarRightButton") == true,
+    "2: the action keys press the third bar, and the third bar shows the fourth")
+press("2")
+check(does("3") == "MULTIACTIONBAR2BUTTON3" and _G.MultiBarBottomRightButton3.action == 27,
+    "2 held: 3 is the third bar's third, which shows the fourth bar's third")
+check(NS.Show.Lit().MultiBarBottomRightButton3 == "3" and _G.MultiBarBottomRightButton3.HotKey:GetText() == "3",
+    "its key text is 3, though the bar is lit by both lines")
+tap("3")
+check(cast() == 27, "3 casts what it shows")
+release("2")
+check(held() == nil and _G.MultiBarBottomRightButton3.action == slot3, "let go: the third bar is its own again")
+check(_G.MultiBarBottomRightButton3.HotKey:GetText() == own3 and NS.Show.Lit().MultiBarBottomRightButton3 == nil,
+    "and its own key text is back")
 
 print(fails == 0 and "LAYERS TEST: PASS" or ("LAYERS TEST: FAIL (" .. fails .. ")"))
 os.exit(fails == 0 and 0 or 1)
