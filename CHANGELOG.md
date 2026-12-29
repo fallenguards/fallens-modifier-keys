@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.2.0] - 2026-12-29
+
+### Added
+- "Toggle" in a modifier key's "Hold or tap" menu: tap the key to turn its bar on, and tap it again to turn it off.
+- Each entry of that menu has a tooltip that says how it differs from the other two.
+- Classic Era, TBC Anniversary and MoP Classic are supported.
+
+### Fixed
+- A macro on a button pressed through a "Tap" modifier key now runs.
+- A bar's own keys no longer press its buttons while a modifier key lights that bar.
+- One modifier key with two lines on the same bar no longer leaves the wrong key text on its buttons.
+
 ## [1.1.0] - 2026-11-22
 
 ### Changed
