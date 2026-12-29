@@ -1,5 +1,15 @@
 # Changelog
 
+## [1.3.0] - 2026-12-29
+
+### Added
+- Self cast and focus cast on any key or mouse button, not only Shift, Ctrl and Alt: hold it and your action bars cast on yourself or on your focus. It works in combat, and together with a modifier key.
+- The cast keys pick their profile apart from the action bars. They start on the one every character shares, so a key set once works on all of them.
+
+### Changed
+- The setup window has three sections, "Modifier keys for your action bars", "Self cast and focus cast keys" and "Profiles". Click a section's header to close or open it.
+- A setup taller than the screen is drawn smaller, so all of it stays in view.
+
 ## [1.2.0] - 2026-12-29
 
 ### Added
