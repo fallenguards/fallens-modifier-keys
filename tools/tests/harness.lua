@@ -38,7 +38,7 @@ for _, m in ipairs({ "ClearAllPoints", "RegisterForClicks", "EnableMouse", "SetA
     "SetJustifyH", "SetJustifyV", "SetFrameStrata", "SetMovable", "SetClampedToScreen", "RegisterForDrag",
     "SetAutoFocus", "SetFontObject", "SetTextColor", "SetWordWrap", "SetBlendMode", "SetMaxLetters",
     "StartMoving", "StopMovingOrSizing", "SetToplevel", "SetNormalFontObject", "SetHighlightFontObject",
-    "SetAlpha", "SetHighlightTexture", "SetTexture", "AddLine" }) do
+    "SetAlpha", "SetHighlightTexture", "AddLine", "SetBackdrop", "SetBackdropBorderColor", "SetGradient" }) do
     Frame[m] = noop
 end
 local function region() return setmetatable({ scripts = {}, attrs = {}, shown = true }, Frame) end
@@ -56,6 +56,8 @@ function Frame:GetStringWidth() return #(self.text or "") * 7 end
 function Frame:GetTextWidth() return #(self.text or "") * 7 end
 function Frame:SetPoint(...) self.point = { ... } end
 function Frame:SetAtlas(atlas) self.atlas = atlas end
+function Frame:SetTexture(texture) self.texture = texture end
+function CreateColor(...) return { ... } end
 function Frame:SetText(v) self.text = v end
 -- a button's text: cut short when the button is narrower than it
 function Frame:GetFontString()
@@ -103,6 +105,8 @@ function Frame:GetParent() return self.parent end
 function Frame:SetParent(parent) self.parent = parent end
 function Frame:GetCenter() return self.cx or 0, self.cy or 0 end
 function Frame:GetEffectiveScale() return 1 end
+function Frame:SetScale(scale) self.scale = scale end
+function Frame:GetScale() return self.scale or 1 end
 function Frame:IsForbidden() return false end
 function Frame:IsObjectType(t) return self.otype == t end
 function Frame:IsProtected() return self.protected or false end
@@ -112,6 +116,9 @@ local function allowed(frame, what)
 end
 function Frame:SetAttribute(k, v)
     allowed(self, "SetAttribute")
+    -- a game bar button's own handler runs inside the set: from plain code it would run as the addon's
+    assert(W.secure or not (self.template and self.template:find("ActionBarButtonTemplate")),
+        "SetAttribute on a game bar button from plain code")
     self.attrs[k] = v
     if self.recount then self:recount() end
     if self.scripts.OnAttributeChanged then self.scripts.OnAttributeChanged(self, k, v) end
@@ -257,6 +264,8 @@ function IsMouseButtonDown(name) return W.keyDown[(name:upper())] or false end
 function GetBindingText(key) return key end
 GRAY_FONT_COLOR = { WrapTextInColorCode = function(_, text) return text end }
 NOT_BOUND, KEY_BOUND = "Not Bound", "Key Bound Successfully"
+KEY_UNBOUND_ERROR = "%s Function is Now Unbound!"
+AUTO_SELF_CAST_KEY_TEXT, FOCUS_CAST_KEY_TEXT = "Self Cast Key", "Focus Cast Key"
 SETTINGS_BIND_KEY_TO_COMMAND_OR_CANCEL = "Assign Binding for \"%s\" or Press %s to Cancel"
 function GetCursorPosition() return W.mouseX or 0, W.mouseY or 0 end
 -- the game's options: an addon's page is a frame shown when its name is picked in the list
@@ -310,9 +319,24 @@ function GetMacroInfo(place)
 end
 function GetMacroSpell(place) return W.macros[place] and W.macros[place].spell end
 function SetBinding(key, command)
+    assert(not W.combat, "SetBinding in a fight")
     W.base[key] = command
     fire("UPDATE_BINDINGS")
     return true
+end
+-- every key a command of the game's key menu holds
+function GetBindingKey(command)
+    local keys = {}
+    for key, action in pairs(W.base) do
+        if action == command then keys[#keys + 1] = key end
+    end
+    table.sort(keys)
+    return table.unpack(keys)
+end
+function GetCurrentBindingSet() return 1 end
+function SaveBindings(set)
+    assert(set == 1, "SaveBindings wants the binding set in use")
+    W.saved = W.saved + 1
 end
 
 -- the game's bars: command stem, button name stem, the page the bar shows
@@ -342,6 +366,7 @@ end
 local function gameButton(name, id, bar, command)
     local b = CreateFrame("CheckButton", name, bar, "ActionBarButtonTemplate, SecureActionButtonTemplate")
     b.id, b.attrs.type, b.attrs["useparent-actionpage"] = id, "action", true
+    b.attrs["useparent-unit"] = true
     b.command, b.HotKey = command, region()
     function b:recount() self.action = self.id + ((self.attrs.actionpage or self.parent.attrs.actionpage) - 1) * 12 end
     b:recount()
@@ -371,12 +396,15 @@ local function boot(alone)
     for name in pairs(W and W.frames or {}) do _G[name] = nil end
     W = { frames = {}, all = {}, overrides = {}, queue = {}, tickers = {}, casts = {}, chat = {}, errors = {},
         keyDown = {}, held = {}, base = { ESCAPE = "TOGGLEGAMEMENU", SPACE = "JUMP", Z = "TOGGLESHEATH" },
-        seq = 0, clock = 100, combat = false, walks = 0, bindEvents = 0, slots = {}, macros = {} }
+        seq = 0, clock = 100, combat = false, walks = 0, bindEvents = 0, slots = {}, macros = {}, aim = {},
+        saved = 0 }
     for i = 1, 6 do W.base[tostring(i)] = "ACTIONBUTTON" .. i end
     W.base["SHIFT-1"] = "ACTIONBUTTON7"
     W.base.F = "MULTIACTIONBAR1BUTTON2"
     SlashCmdList = {}
     UIParent = CreateFrame("Frame", "UIParent")
+    -- the screen in the game's units, at its usual scale
+    UIParent.w, UIParent.h = 1365, 768
     Minimap = CreateFrame("Frame", "Minimap", UIParent)
     Minimap.w, Minimap.h, Minimap.cx, Minimap.cy = 140, 140, 1000, 900
     for n, spec in ipairs(GAME_BARS) do
@@ -433,6 +461,8 @@ local function act(frame)
         local m = W.slots[frame.action]
         if not m then
             W.casts[#W.casts + 1] = frame.action
+            -- who it is cast at: the button's own unit first, as the game reads it
+            W.aim[#W.casts] = frame:GetEffectiveAttribute("unit")
         elseif not W.inMacro then
             W.casts[#W.casts + 1] = "macro " .. m.place
         end
@@ -527,3 +557,5 @@ end
 local function tap(key) press(key); release(key) end
 -- the slot the last press cast, and what the key was bound to
 local function cast() return W.casts[#W.casts] end
+-- who the last press cast at: nil for the game's own pick
+local function aimed() return W.aim[#W.casts] end

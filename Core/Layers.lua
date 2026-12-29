@@ -268,6 +268,8 @@ function L.ActionKeys(profile, hold)
         anyTap = anyTap or other.tap == true
     end
     if (hold and hold.tap) or (not hold and anyTap) then holdKeys = {} end
+    -- a cast key stays a cast key under any of them
+    for key in pairs(ns.Casts and ns.Casts.All() or {}) do holdKeys[key] = true end
     return ActionKeys(profile.keys, holdKeys)
 end
 
@@ -287,6 +289,9 @@ function L.Build(profile)
     for _, hold in ipairs(profile.holds) do
         if type(hold.key) == "string" then holdKeys[hold.key] = true end
     end
+    -- a cast key is bound by no layer, and muted by none
+    local casts = ns.Casts and ns.Casts.All() or {}
+    for key in pairs(casts) do holdKeys[key] = true end
     for _, hold in ipairs(profile.holds) do
         if type(hold.key) == "string" and hold.key ~= "" and not seen[hold.key] then
             seen[hold.key] = true
@@ -298,6 +303,7 @@ function L.Build(profile)
             -- `plain`: the button itself is pressed, whatever flyout it has
             local function Bind(key, button, plain)
                 if key == hold.key and not built.tap then return end
+                if casts[key] then return end
                 local fly = not plain and Flyout(button, key, built.tap) or nil
                 local action = fly or Bars.Press(button, plain)
                 local entry = { key = key, action = action, button = button:GetName() }
@@ -340,7 +346,7 @@ function L.Build(profile)
             end
             for _, bind in ipairs(hold.binds or {}) do
                 local button = Bars.Named(bind.button)
-                if button and type(bind.key) == "string" then
+                if button and type(bind.key) == "string" and not casts[bind.key] then
                     Bind(bind.key, button)
                     built.lit[#built.lit + 1] = { button = bind.button, key = bind.key }
                 end
@@ -546,6 +552,10 @@ end
 function L.HoldKeys()
     local out = {}
     for _, hold in ipairs(plan and plan.holds or {}) do out[#out + 1] = hold.key end
+    local casts = {}
+    for key in pairs(ns.Casts and ns.Casts.All() or {}) do casts[#casts + 1] = key end
+    table.sort(casts)
+    for _, key in ipairs(casts) do out[#out + 1] = key end
     return out
 end
 
@@ -569,7 +579,8 @@ function L.Apply(force, deep)
     Bars.Mask(holdKeys)
     Bars.Forget(deep)
     local built = L.Build(Profiles.Data())
-    local sig = Signature(built)
+    -- a cast key set or let go changes who is told, with no change to a layer
+    local sig = Signature(built) .. "%" .. (ns.Casts and ns.Casts.KeySet() or "")
     -- the flyouts' root is made at their first lay, which may come after ours
     local theirs = _G[FLYOUTS_ROOT]
     local unmet = theirs ~= nil and (root == nil or root:GetAttribute("frameref-flyouts") == nil)
@@ -656,6 +667,7 @@ ns.OnStart(function()
     end
     -- a flyout made, moved or removed changes what a key for its button is bound to
     if FallensFlyouts_Watch then FallensFlyouts_Watch(function() L.Apply() end) end
+    if ns.Casts then ns.Casts.OnChange(function() L.Apply() end) end
     local events = CreateFrame("Frame")
     events:RegisterEvent("PLAYER_REGEN_ENABLED")
     events:RegisterEvent("UPDATE_BINDINGS")

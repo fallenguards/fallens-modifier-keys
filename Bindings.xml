@@ -1,0 +1,5 @@
+<Bindings>
+	<!-- The addon's heading in the game's key menu, with one line saying where its keys are set
+	     (the text is in Core\Casts.lua). It has no rows: the game's saved keys are left alone. -->
+	<Binding name="PREFACE_FALLENSMODIFIERKEYS_HELP" category="BINDING_HEADER_FALLENSMODIFIERKEYS"></Binding>
+</Bindings>

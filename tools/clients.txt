@@ -5,12 +5,15 @@
 
 UI-HUD-ActionBar-IconFrame-FlyoutBorderShadow atlas     era tbc mop forever retail
 UI-HUD-ActionBar-IconFrame-Mouseover     atlas     era tbc mop forever retail
+AUTO_SELF_CAST_KEY_TEXT                  global    era tbc mop forever retail
 C_Timer                                  global    era tbc mop forever retail
 ClearOverrideBindings                    global    era tbc mop forever retail
+CreateColor                              global    era tbc mop forever retail
 CreateFrame                              global    era tbc mop forever retail
 CreateKeyChordStringUsingMetaKeyState    global    era tbc mop forever retail
 DEFAULT_CHAT_FRAME                       global    era tbc mop forever retail
 EnumerateFrames                          global    era tbc mop forever retail
+FOCUS_CAST_KEY_TEXT                      global    era tbc mop forever retail
 FallensFlyouts_KeyTarget                 global  # lacking: era, tbc, mop, forever, retail
 FallensFlyouts_Layers                    global  # lacking: era, tbc, mop, forever, retail
 FallensFlyouts_LayersChanged             global  # lacking: era, tbc, mop, forever, retail
@@ -39,6 +42,7 @@ NOT_BOUND                                global    era tbc mop forever retail
 NineSliceUtil                            global    era tbc mop forever retail
 SETTINGS_BIND_KEY_TO_COMMAND_OR_CANCEL   global    era tbc mop forever retail
 SecureHandlerSetFrameRef                 global    era tbc mop forever retail
+SetOverrideBindingClick                  global    era tbc mop forever retail
 Settings                                 global    era tbc mop forever retail
 UIErrorsFrame                            global    era tbc mop forever retail
 UIParent                                 global    era tbc mop forever retail
@@ -47,6 +51,7 @@ UnitGUID                                 global    era tbc mop forever retail
 UnitName                                 global    era tbc mop forever retail
 hooksecurefunc                           global    era tbc mop forever retail
 issecretvalue                            global    era tbc mop forever retail
+BackdropTemplate                         template  era tbc mop forever retail
 KeyBindingFrameBindingButtonTemplate     template  era tbc mop forever retail
 SecureActionButtonTemplate               template  era tbc mop forever retail
 SecureHandlerBaseTemplate                template  era tbc mop forever retail

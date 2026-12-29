@@ -427,5 +427,125 @@ check(held() == nil and _G.MultiBarBottomRightButton3.action == slot3, "let go: 
 check(_G.MultiBarBottomRightButton3.HotKey:GetText() == own3 and NS.Show.Lit().MultiBarBottomRightButton3 == nil,
     "and its own key text is back")
 
+print("== cast keys: held, every bar button casts at the player or at the focus")
+boot()
+flush(4)
+M = NS.Model
+-- the sets before left their modifier keys in the saved setup
+while #NS.Profiles.Data().holds > 0 do M.RemoveHold(1) end
+M.UseBar("ActionButton")
+local SELFCLICK = "CLICK FallensModifierKeysSelfCast:LeftButton"
+local function unitOf(name) return _G[name]:GetAttribute("unit") end
+local file = assert(io.open("Bindings.xml"))
+local xml = file:read("a")
+file:close()
+check(BINDING_HEADER_FALLENSMODIFIERKEYS == "Fallen's Modifier Keys and Action Bar Pages"
+    and PREFACE_FALLENSMODIFIERKEYS_HELP == "Set your modifier, self cast and focus cast keys with /fmk."
+    and select(2, xml:gsub("<Binding name", "")) == 1 and xml:find('name="PREFACE_FALLENSMODIFIERKEYS_HELP"', 1, true),
+    "the game's key menu gets the addon's heading and one line pointing to /fmk, and no row")
+check(does("BUTTON5") == "" and NS.Casts.On() == nil, "no key on a row: nothing is bound")
+local savedBase = W.saved
+M.SetCastKey("self", "BUTTON5")
+check(W.base.BUTTON5 == nil and W.saved == savedBase, "the game's own saved keys are not touched")
+flush(1)
+check(does("BUTTON5") == SELFCLICK, "a key set on the row is bound to the self cast button: " .. does("BUTTON5"))
+tap("1")
+check(cast() == 1 and aimed() == nil, "not held: 1 casts the main bar's first at the game's own pick")
+press("BUTTON5")
+check(NS.Casts.On() == "player" and unitOf("ActionButton1") == "player" and unitOf("MultiBarBottomLeftButton3") == "player"
+    and unitOf("MultiBarLeftButton12") == "player", "held: every bar button casts at the player, a hidden bar's too")
+tap("1")
+check(cast() == 1 and aimed() == "player", "held: 1 casts the main bar's first at the player")
+release("BUTTON5")
+check(NS.Casts.On() == nil and unitOf("ActionButton1") == nil and unitOf("MultiBarLeftButton12") == nil,
+    "let go: every button's unit is its own again")
+tap("1")
+check(cast() == 1 and aimed() == nil, "let go: 1 casts at the game's own pick again")
+
+W.combat = true
+press("BUTTON5")
+tap("2")
+check(cast() == 2 and aimed() == "player", "a fight: held, 2 casts at the player")
+release("BUTTON5")
+tap("2")
+check(aimed() == nil and unitOf("ActionButton2") == nil, "a fight: let go, its own again")
+W.combat = false
+fire("PLAYER_REGEN_ENABLED")
+
+print("== a cast key held together with a modifier key")
+check(M.AddHold("q") == 1, "Q becomes a modifier key: the action keys press the second bar")
+press("Q")
+press("BUTTON5")
+check(held() == 1 and NS.Casts.On() == "player", "Q and the self cast key down together: the layer stays on")
+tap("3")
+check(cast() == 63 and aimed() == "player", "3 casts the second bar's third at the player: " .. tostring(cast()))
+release("BUTTON5")
+tap("3")
+check(cast() == 63 and aimed() == nil and held() == 1, "the cast key let go first: the second bar still, at the game's own pick")
+release("Q")
+check(held() == nil and does("3") == "ACTIONBUTTON3", "Q let go: every key its own")
+
+print("== the focus cast key, and both at once")
+M.SetCastKey("focus", "BUTTON4")
+flush(1)
+press("BUTTON4")
+check(NS.Casts.On() == "focus" and unitOf("ActionButton1") == "focus", "the focus cast key held: every button casts at the focus")
+tap("1")
+check(aimed() == "focus", "1 casts at the focus")
+press("Q")
+flush(1)
+check(NS.Casts.On() == "focus" and held() == 1, "a modifier key pressed while it is held: the cast key is not let go of")
+release("Q")
+press("BUTTON5")
+check(NS.Casts.On() == "player", "the self cast key pressed over it: the one pressed last is in use")
+release("BUTTON5")
+check(NS.Casts.On() == "focus", "let go: back to the one still down")
+release("BUTTON4")
+check(NS.Casts.On() == nil and unitOf("ActionButton1") == nil, "both let go: every button its own")
+
+print("== a cast key is no other kind of key")
+local ok, why = M.SetHoldKey(1, "BUTTON5")
+check(ok == nil and why == "BUTTON5 is set as Self Cast Key.", "refused as a modifier key: " .. tostring(why))
+ok, why = M.SetKey(3, "BUTTON4")
+check(ok == nil and why == "BUTTON4 is set as Focus Cast Key.", "refused as an action key: " .. tostring(why))
+check(table.concat(NS.Layers.HoldKeys(), " ") == "Q BUTTON4 BUTTON5", "the other addon is told to leave them alone, as it does a modifier key: "
+    .. table.concat(NS.Layers.HoldKeys(), " "))
+-- an action key of the player's own list that the key menu then gives to a row
+check(M.UseList() == true and NS.Profiles.Data().keys.list[3] == "3", "the action keys become the player's own list, 3 its third")
+M.SetCastKey("self", "3")
+flush(1)
+press("Q")
+check(does("3") == SELFCLICK and does("2") == "MULTIACTIONBAR1BUTTON2",
+    "3 given to the self cast row: under Q it stays the cast key, 2 still presses the second bar: " .. does("3"))
+release("Q")
+M.SetCastKey("self", "BUTTON5")
+flush(1)
+check(does("3") == "ACTIONBUTTON3", "3 given back in the key menu: the main bar's third again")
+
+print("== a release the game never sent, and a key taken off its row")
+press("BUTTON5")
+flush(1)
+check(NS.Casts.On() == "player", "held and seen down")
+W.keyDown.BUTTON5, W.held.BUTTON5 = nil, nil
+flush(1)
+flush(1)
+check(NS.Casts.On() == nil and unitOf("ActionButton1") == nil, "the key reads up with no release: the casts are put back")
+tap("BUTTON5")
+check(NS.Casts.On() == nil, "a tap after it leaves nothing on")
+M.SetCastKey("self", nil)
+flush(1)
+check(does("BUTTON5") == "" and does("BUTTON4") == "CLICK FallensModifierKeysFocusCast:LeftButton",
+    "a key taken off its row in the key menu is no cast key any more; the other row's stays")
+
+print("== the bars' modifier key wins over a cast key of another profile")
+M.SetCastKey("self", "T")
+NS.Profiles.Data().holds[#NS.Profiles.Data().holds + 1] = { key = "T", lines = {}, binds = {} }
+NS.Casts.Apply()
+NS.Layers.Apply()
+check(does("T"):find("FallensModifierKeysHold") ~= nil and NS.Model.CastNote("self") ~= nil,
+    "T is a modifier key in these bars: it works as one, and the window says so: " .. tostring(NS.Model.CastNote("self")))
+M.RemoveHold(#NS.Profiles.Data().holds)
+check(does("T") == SELFCLICK and NS.Model.CastNote("self") == nil, "taken off there, T casts at the player again")
+
 print(fails == 0 and "LAYERS TEST: PASS" or ("LAYERS TEST: FAIL (" .. fails .. ")"))
 os.exit(fails == 0 and 0 or 1)

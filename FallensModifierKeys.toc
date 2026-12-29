@@ -15,6 +15,7 @@ Core\Profiles.lua
 Core\Core.lua
 Core\Bars.lua
 Core\Layers.lua
+Core\Casts.lua
 Core\Model.lua
 UI\Show.lua
 UI\Window.lua

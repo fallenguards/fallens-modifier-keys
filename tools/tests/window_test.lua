@@ -276,5 +276,133 @@ window, rows = parts()
 check(NS.Window.Shown() and rows[1].key:GetText() == "X", "/fmk opens it with the hold key in it")
 check(#W.errors == 0, "no error line was shown")
 
+print("== cast keys: a section of their own, holding the same keys as the game's key menu")
+boot()
+flush(3)
+NS.Window.Open()
+window, rows = parts()
+local function kept(id) return NS.Profiles.Casts()[id] end
+local selfKey, focusKey = window.casts[1], window.casts[2]
+print("== three sections, each under a header that opens and shuts it")
+local heads, sections = window.heads, window.parts
+-- how far down the window a piece stands
+local function top(piece) return -piece.point[5] end
+check(heads.bars.text:GetText() == "Modifier keys for your action bars" and heads.casts.text:GetText() == "Self cast and focus cast keys"
+    and heads.profile.text:GetText() == "Profiles", "the three headers: " .. tostring(heads.bars.text:GetText()))
+check(top(heads.bars) < top(heads.casts) and top(heads.casts) < top(heads.profile), "in that order, the profile last")
+check(window.tryHead:GetText() == "3. Try it" and top(window.tryHead) > top(heads.bars) and top(window.tryHead) < top(heads.casts),
+    "the numbered steps are the first section's, Try it its third")
+check(top(window.profiles) > top(heads.profile) and top(window.castProfiles) > top(window.profiles)
+    and top(window.later) > top(window.castProfiles),
+    "the profile's drop down is under its own header, and the line on changing things later under that")
+check(heads.casts.sign.texture:find("Minus") and sections.casts:IsShown() and selfKey.key:IsVisible(),
+    "open: the header is the game's own, drawn as open")
+local tall = window.h
+clickOn(selfKey.key)
+check(W.focus ~= nil, "a cast key waits for its key")
+clickOn(heads.casts)
+check(W.focus == nil and not sections.casts:IsShown() and not selfKey.key:IsVisible()
+    and heads.casts.sign.texture:find("Plus") and window.h < tall,
+    "a click on the header shuts the section: the wait ends, its pieces are gone, the window is shorter")
+check(top(heads.profile) == top(heads.casts) + 38, "the next header moves up under it")
+check(FallensModifierKeysDB.shut.casts == true, "a shut section is remembered for the account")
+clickOn(heads.bars)
+clickOn(heads.profile)
+check(not sections.bars:IsShown() and not sections.profile:IsShown() and not window.addHold:IsVisible()
+    and window.later:IsShown() and window.h < tall / 2,
+    "all three shut: only the headers and the line on changing things later: " .. window.h .. " high, " .. tall .. " before")
+boot()
+flush(3)
+NS.Window.Open()
+window, rows = parts()
+heads, sections = window.heads, window.parts
+selfKey, focusKey = window.casts[1], window.casts[2]
+check(not sections.bars:IsShown() and not sections.casts:IsShown() and not sections.profile:IsShown(),
+    "a new session: the shut sections are still shut")
+clickOn(heads.bars)
+clickOn(heads.casts)
+clickOn(heads.profile)
+check(sections.bars:IsShown() and sections.casts:IsShown() and sections.profile:IsShown() and window.addHold:IsVisible()
+    and FallensModifierKeysDB.shut.casts == nil, "clicked again, each opens")
+
+print("== a window taller than the screen is drawn smaller, and whole")
+local shellFrame = _G.FallensModifierKeysWindow
+check(window.h <= 728 and shellFrame:GetScale() == 1, "as it stands it fits the screen at its full size: " .. window.h .. " high")
+local added = {}
+for _, key in ipairs({ "F1", "F2", "F3", "F4" }) do added[#added + 1] = NS.Model.AddHold(key) end
+check(window.h > 728 and shellFrame:GetScale() < 1 and window.h * shellFrame:GetScale() <= 728.5,
+    "four more modifier keys make it taller than the screen: drawn at " .. tostring(shellFrame:GetScale()) .. ", it fits")
+clickOn(heads.bars)
+check(shellFrame:GetScale() == 1 and window.h <= 728, "the long section shut: it fits at its full size again")
+clickOn(heads.bars)
+for n = #added, 1, -1 do NS.Model.RemoveHold(added[n]) end
+check(shellFrame:GetScale() == 1 and sections.casts:IsShown() and sections.profile:IsShown(), "the keys taken off, the sections open: full size")
+
+print("== the cast keys' own section")
+check(window.castNote:GetText() == "Hold one and your action bars cast on yourself or on your focus, not limited to "
+    .. "Shift/Ctrl/Alt like the defaults are."
+    , "its sentence: " .. tostring(window.castNote:GetText()))
+check(selfKey.label:GetText() == "Self Cast Key" and focusKey.label:GetText() == "Focus Cast Key",
+    "each is named as the game names its own")
+check(selfKey.key.template == "KeyBindingFrameBindingButtonTemplate" and selfKey.key:GetText() == NOT_BOUND
+    and focusKey.key:GetText() == NOT_BOUND, "each key button is the game's own, and reads Not Bound")
+clickOn(selfKey.key)
+check(waits(selfKey.key) and window.output:GetText() == PROMPT:format("Self Cast Key", "ESCAPE"),
+    "clicked, it is lit and waits: " .. tostring(window.output:GetText()))
+typeKey("LSHIFT")
+check(kept("self") == nil and W.focus ~= nil, "Shift alone is nothing and it still waits")
+typeKey("F6")
+check(kept("self") == "F6" and W.saved == 0 and W.base.F6 == nil, "F6 is kept in the addon's setup, the game's saved keys untouched")
+check(selfKey.key:GetText() == "F6" and not selfKey.key.selected and W.focus == nil and window.output:GetText() == KEY_BOUND,
+    "the button shows it, the wait is over, the foot says: " .. tostring(window.output:GetText()))
+check(GetBindingAction("F6", true) == "CLICK FallensModifierKeysSelfCast:LeftButton", "and it is bound at once")
+
+print("== a key that did something else")
+clickOn(focusKey.key)
+typeKey("3")
+check(kept("focus") == "3" and window.output:GetText() == KEY_BOUND and W.base["3"] == "ACTIONBUTTON3",
+    "3 becomes the focus cast key, and the foot says what it no longer does, as the game's key menu does: "
+    .. tostring(window.output:GetText()))
+check(window.boxes[3]:GetText() == "", "the action key box of the bar's third is empty: 3 is no key of that bar any more")
+
+print("== profiles: the cast keys pick theirs apart from the bars")
+check(window.castProfiles.Text:GetText() == "Default (every character)" and NS.Profiles.Active() ~= "Default",
+    "the cast keys start on everyone's profile, the bars on this character's own")
+local barsOn = NS.Profiles.Active()
+NS.Profiles.UseCasts(NS.Profiles.Own())
+check(kept("self") == "F6" and NS.Profiles.Active() == barsOn, "another picked for the cast keys starts with those in use; the bars stay")
+NS.Model.SetCastKey("self", "F7")
+check(selfKey.key:GetText() == "F7" and GetBindingAction("F6", true) == "", "changed there: F7 shows and is bound, F6 is let go")
+NS.Profiles.UseCasts("Default")
+check(selfKey.key:GetText() == "F6" and GetBindingAction("F7", true) == "", "back on everyone's: F6 again")
+NS.Profiles.UseCasts(NS.Profiles.Own())
+NS.Profiles.UseCasts("Default")
+
+print("== emptied, a mouse button, and what is refused")
+clickOn(selfKey.key, "RightButton")
+check(kept("self") == nil and selfKey.key:GetText() == NOT_BOUND and GetBindingAction("F6", true) == "",
+    "a right-click empties it")
+clickOn(selfKey.key)
+clickOn(selfKey.key, "Button5")
+check(kept("self") == "BUTTON5" and selfKey.key:GetText() == "BUTTON5", "a mouse button clicked on the waiting button is its key")
+clickOn(focusKey.key)
+typeKey("BACKSPACE")
+check(kept("focus") == nil and focusKey.key:GetText() == NOT_BOUND and W.focus == nil, "Backspace empties the waiting one")
+check(NS.Model.AddHold("j") ~= nil, "J becomes a modifier key")
+clickOn(focusKey.key)
+typeKey("J")
+check(kept("focus") == nil and W.focus ~= nil and W.errors[#W.errors] == "J is a modifier key already.",
+    "a modifier key is refused as a cast key, and it still waits: " .. tostring(W.errors[#W.errors]))
+typeKey("ESCAPE")
+check(W.focus == nil and not focusKey.key.selected, "Escape ends the wait")
+local before = W.saved
+W.combat = true
+fire("PLAYER_REGEN_DISABLED")
+local ok, why = NS.Model.SetCastKey("self", "F9")
+check(ok == nil and why == NS.Model.TEXT.fight and kept("self") == "BUTTON5" and W.saved == before,
+    "in a fight nothing is set: " .. tostring(why))
+W.combat = false
+fire("PLAYER_REGEN_ENABLED")
+
 print(fails == 0 and "WINDOW TEST: PASS" or ("WINDOW TEST: FAIL (" .. fails .. ")"))
 os.exit(fails == 0 and 0 or 1)

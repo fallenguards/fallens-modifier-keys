@@ -20,9 +20,13 @@ local function Copy(v)
     return out
 end
 
--- holds: the hold keys; keys: the action keys
+-- holds: the hold keys; keys: the action keys; casts (once one is set): the cast keys
 local function Fresh() return { holds = {}, keys = {} } end
 P.Fresh = Fresh
+-- `from`'s bars with `to`'s cast keys: the two parts of a profile are picked apart
+local function Bars(from, to)
+    return { holds = Copy(from.holds), keys = Copy(from.keys), casts = to and to.casts or nil }
+end
 
 local function Sound(profile)
     return type(profile) == "table" and type(profile.holds) == "table" and type(profile.keys) == "table"
@@ -48,6 +52,28 @@ function P.Active() return Record().profile end
 -- this character's own saved record: what is true of it alone
 function P.Mine() return Record() end
 function P.Data() return db.profiles[P.Active()] end
+-- the profile the cast keys are read from: everyone's until another is picked
+function P.CastActive() return Record().castProfile or ALL end
+local NONE = {}
+-- cast keys by kind, to read only
+function P.Casts()
+    local profile = db.profiles[P.CastActive()]
+    return profile and profile.casts or NONE
+end
+-- a profile made for its cast keys alone is "bare": it has no bars of its own yet
+local function CastProfile(name)
+    if not db.profiles[name] then
+        db.profiles[name] = Fresh()
+        db.profiles[name].bare = true
+        db.moved[name] = nil
+    end
+    return db.profiles[name]
+end
+function P.SetCast(id, key)
+    local profile = CastProfile(P.CastActive())
+    profile.casts = profile.casts or {}
+    profile.casts[id] = key
+end
 
 -- the three every character is offered
 local function Standard()
@@ -105,10 +131,26 @@ function P.Use(name)
     if not db.profiles[name] then
         -- one of the three, first picked: starts as the one in use
         if not P.Kind(name) then return false end
-        db.profiles[name] = Copy(P.Data())
+        db.profiles[name] = Bars(P.Data())
         db.moved[name] = nil
+    elseif db.profiles[name].bare then
+        db.profiles[name] = Bars(P.Data(), db.profiles[name])
     end
     Record().profile = name
+    Fire()
+    return true
+end
+
+-- the same for the cast keys: one with none yet starts with those in use
+function P.UseCasts(name)
+    if type(name) ~= "string" then return false end
+    if name == P.CastActive() then return true end
+    if P.Busy() then return false, FIGHT end
+    if not db.profiles[name] and not P.Kind(name) then return false end
+    local casts = Copy(P.Casts())
+    local profile = CastProfile(name)
+    profile.casts = profile.casts or casts
+    Record().castProfile = name
     Fire()
     return true
 end
@@ -119,7 +161,7 @@ function P.New(text, copy)
     local name, why = P.Check(text)
     if not name then return nil, why end
     if copy then
-        db.profiles[name] = Copy(P.Data())
+        db.profiles[name] = Bars(P.Data())
     else
         db.profiles[name] = Fresh()
     end
@@ -141,6 +183,7 @@ function P.Rename(old, text)
     db.moved[old] = name
     db.moved[name] = nil
     if Record().profile == old then Record().profile = name end
+    if Record().castProfile == old then Record().castProfile = name end
     Fire()
     return name
 end
@@ -154,6 +197,7 @@ function P.Delete(name)
         db.profiles[P.Own()] = db.profiles[P.Own()] or Fresh()
         Record().profile = P.Own()
     end
+    if Record().castProfile == name then Record().castProfile = nil end
     db.profiles[name] = nil
     db.moved[name] = nil
     Fire()
@@ -164,14 +208,14 @@ end
 function P.CopyFrom(name)
     if P.Busy() then return false, FIGHT end
     if not db.profiles[name] or name == P.Active() then return false, "No such profile." end
-    db.profiles[P.Active()] = Copy(db.profiles[name])
+    db.profiles[P.Active()] = Bars(db.profiles[name], P.Data())
     Fire()
     return true
 end
 
 function P.Reset()
     if P.Busy() then return false, FIGHT end
-    db.profiles[P.Active()] = Fresh()
+    db.profiles[P.Active()] = Bars(Fresh(), P.Data())
     Fire()
     return true
 end
@@ -184,7 +228,11 @@ function P.Load(saved, who)
     if type(db.moved) ~= "table" then db.moved = {} end
     -- a damaged profile is dropped, not patched
     for name, profile in pairs(db.profiles) do
-        if type(name) ~= "string" or not Sound(profile) then db.profiles[name] = nil end
+        if type(name) ~= "string" or not Sound(profile) then
+            db.profiles[name] = nil
+        elseif type(profile.casts) ~= "table" then
+            profile.casts = nil
+        end
     end
     if type(db.chars[who.id]) ~= "table" then db.chars[who.id] = {} end
     -- one saved with an empty realm: the name alone
@@ -195,12 +243,19 @@ function P.Load(saved, who)
     end
     local record = Record()
     record.name, record.class = who.name, who.class
-    local name = record.profile
     -- a renamed profile is followed
-    for _ = 1, 10 do
-        if name == nil or db.profiles[name] or not db.moved[name] then break end
-        name = db.moved[name]
+    local function Follow(name)
+        for _ = 1, 10 do
+            if name == nil or db.profiles[name] or not db.moved[name] then break end
+            name = db.moved[name]
+        end
+        return name
     end
+    local name = Follow(record.profile)
+    -- cast keys whose profile is gone: everyone's
+    local casts = Follow(record.castProfile)
+    if type(casts) ~= "string" or not db.profiles[casts] then casts = nil end
+    record.castProfile = casts
     -- a new character, or one whose profile is gone: its own
     if type(name) ~= "string" or not db.profiles[name] then name = P.Own() end
     db.profiles[name] = db.profiles[name] or Fresh()

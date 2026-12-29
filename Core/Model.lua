@@ -4,7 +4,7 @@ local _, ns = ...
 -- Every change to a setup goes through here: checked, saved, bound.
 local M = {}
 ns.Model = M
-local Bars, Profiles, Layers = ns.Bars, ns.Profiles, ns.Layers
+local Bars, Profiles, Layers, Casts = ns.Bars, ns.Profiles, ns.Layers, ns.Casts
 
 local TEXT = {
     fight = "Modifier keys change only out of a fight.",
@@ -12,6 +12,8 @@ local TEXT = {
     combo = "A modifier key is one key on its own, without Shift, Ctrl or Alt.",
     taken = "%s is a modifier key already.",
     isHold = "%s is a modifier key you hold.",
+    isCast = "%s is set as %s.",
+    castBlocked = "%s is a modifier key in this action bar profile, so it is not your %s here.",
     keysPress = "%s press %s",
     shows = "%s shows %s",
     nothing = "Does nothing yet.",
@@ -31,6 +33,7 @@ local listeners = {}
 function M.OnChange(fn) listeners[#listeners + 1] = fn end
 
 local function Done()
+    Casts.Apply()
     Layers.Apply()
     for _, fn in ipairs(listeners) do fn() end
     return true
@@ -68,6 +71,12 @@ local function HoldAt(key, except)
     end
 end
 
+-- why a key that is a cast key cannot be another kind of key too; nil when it is none
+local function CastWhy(key)
+    local kind = Casts.All()[key]
+    return kind and TEXT.isCast:format(M.Label(key), Casts.TEXT[kind]) or nil
+end
+
 -- the bar a new hold key points at: the first shown one that is not the action keys' own
 local function Next()
     local home, used = Data().keys.bar, {}
@@ -99,6 +108,7 @@ function M.AddHold(pressed)
         key, why = M.Key(pressed)
         if not key then return nil, why end
         if HoldAt(key) then return nil, TEXT.taken:format(M.Label(key)) end
+        if CastWhy(key) then return nil, CastWhy(key) end
     end
     holds[#holds + 1] = { key = key, lines = { { what = "keys", to = Next() } }, binds = {} }
     Done()
@@ -117,6 +127,7 @@ function M.SetHoldKey(i, pressed)
     local key, why = M.Key(pressed)
     if not key then return nil, why end
     if HoldAt(key, i) then return nil, TEXT.taken:format(M.Label(key)) end
+    if CastWhy(key) then return nil, CastWhy(key) end
     hold.key = key
     return Done()
 end
@@ -194,6 +205,7 @@ function M.SetKey(i, pressed)
         if NEVER[key] then return nil, TEXT.noKey end
         -- a modifier key can be an action key only where a tapped one's layer is on
         if HoldAt(key) and not M.AnyTap() then return nil, TEXT.isHold:format(M.Label(key)) end
+        if CastWhy(key) then return nil, CastWhy(key) end
     end
     local keys = Data().keys
     if not keys.list then keys.list = M.Spots() end
@@ -244,6 +256,7 @@ function M.Bind(i, pressed, button)
     if not (hold and Bars.Named(button)) or type(pressed) ~= "string" then return nil end
     local key = pressed:upper()
     if NEVER[key] or key == hold.key then return nil, TEXT.noKey end
+    if CastWhy(key) then return nil, CastWhy(key) end
     M.Unbind(i, key, true)
     hold.binds[#hold.binds + 1] = { key = key, button = button }
     return Done()
@@ -257,6 +270,32 @@ function M.Unbind(i, key, quiet)
         if hold.binds[n].key == key then table.remove(hold.binds, n) end
     end
     if quiet then return true end
+    return Done()
+end
+
+-- the key of a cast key ("self", "focus")
+function M.CastKey(id) return Casts.Kept(id) end
+
+-- why a cast key does nothing with these bars; nil when it works
+function M.CastNote(id)
+    if not Casts.Blocked(id) then return nil end
+    return TEXT.castBlocked:format(M.Label(Casts.Kept(id)), Casts.TEXT[id])
+end
+
+-- No key given: it is emptied. A key the other cast key has moves to this one.
+function M.SetCastKey(id, pressed)
+    if Profiles.Busy() then return nil, TEXT.fight end
+    local key
+    if pressed ~= nil then
+        local why
+        key, why = M.Key(pressed)
+        if not key then return nil, why end
+        if HoldAt(key) then return nil, TEXT.taken:format(M.Label(key)) end
+        for _, kind in ipairs(Casts.KINDS) do
+            if kind.id ~= id and Casts.Kept(kind.id) == key then Profiles.SetCast(kind.id, nil) end
+        end
+    end
+    Profiles.SetCast(id, key)
     return Done()
 end
 
