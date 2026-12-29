@@ -317,6 +317,34 @@ tap("1"); tap("5")
 check(cast() == 65 and held() == nil and does("5") == "ACTIONBUTTON5", "a fight: 1 then 5 casts the second bar's fifth")
 W.combat = false
 fire("PLAYER_REGEN_ENABLED")
+-- A macro on the button a tapped key is meant for: the addon's button runs it itself, as Fallen's Flyouts does.
+-- Through a /click of that button the game would run nothing (the fake client does the same).
+W.macros[1] = { name = " @", body = "/cast [@cursor] Blizzard", spell = 10 }
+W.macros[2] = { name = " @", body = "/cast Frostbolt", spell = 20 }
+W.slots[63] = { place = 1 }
+fire("ACTIONBAR_SLOT_CHANGED", 63)
+flush(1)
+tap("1"); tap("3")
+check(cast() == "macro 1" and held() == nil, "1 then 3 runs the macro on the second bar's third: " .. tostring(cast()))
+W.slots[63] = { place = 2, id = 20, sub = "spell" }
+fire("ACTIONBAR_SLOT_CHANGED", 63)
+flush(1)
+tap("1"); tap("3")
+check(cast() == "macro 2", "one the game names by the spell it stands for: the macro of that name for that spell: "
+    .. tostring(cast()))
+W.combat = true
+W.slots[64] = { place = 1 }
+tap("1"); tap("4")
+check(cast() == "macro 1" and held() == nil, "a fight: a macro put on the fourth since is run, read at the press: "
+    .. tostring(cast()))
+W.slots[63], W.slots[64] = nil, nil
+tap("1"); tap("3")
+check(cast() == 63, "the macro gone: 1 then 3 casts the slot's spell again")
+W.combat = false
+fire("PLAYER_REGEN_ENABLED")
+W.macros = {}
+fire("ACTIONBAR_SLOT_CHANGED", 63)
+flush(1)
 check(M.SetLine(2, 1, "ActionButton", "MultiBarRightButton") == true, "2: the main bar shows the fourth bar in place")
 tap("2")
 check(held() == 2 and _G.ActionButton3.action == 27, "a tap of 2: the bar is switched and stays so")

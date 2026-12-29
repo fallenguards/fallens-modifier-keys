@@ -1,6 +1,8 @@
 local _, ns = ...
 -- luacheck: read globals UIParent CreateFrame InCombatLockdown C_Timer ClearOverrideBindings GetTime
 -- luacheck: read globals IsKeyDown IsMouseButtonDown GetBindingAction
+-- luacheck: read globals GetActionInfo GetActionText GetNumMacros GetMacroInfo GetMacroSpell issecretvalue
+-- luacheck: read globals SecureHandlerSetFrameRef
 -- luacheck: read globals FallensFlyouts_KeyTarget FallensFlyouts_Watch FallensFlyouts_Layers
 -- luacheck: read globals FallensFlyouts_LayersChanged
 
@@ -153,14 +155,43 @@ local RESET = "local owner = self\n" .. UNSWAP .. [[
     owner:SetAttribute("layer", nil)
 ]]
 
--- A tapped layer's keys go through buttons of ours that pass the press on
--- (a macro clicking the target down and up), so the secure side sees the
--- key and can end the layer with it. Ended after the release, once the
--- button has acted; a release with no press of its own before it (the
--- tap that turned the layer on) is nothing.
+-- A tapped layer's keys go through buttons of ours that pass the press on,
+-- so the secure side sees the key and can end the layer with it. Ended
+-- after the release, once the button has acted; a release with no press of
+-- its own before it (the tap that turned the layer on) is nothing.
+-- How it is passed on is decided at the press, by what the bar button it is
+-- meant for ("target") holds then, as Fallen's Flyouts does (F.HAND): a
+-- macro this button runs itself; anything else by the game's /click of the
+-- target, down and up ("pass"). A macro run from within that /click runs
+-- nothing. The slot is the one the target's own click uses
+-- (SecureActionButtonMixin:CalculateAction); a macro the game names by the
+-- spell or item it stands for is looked up by slot ("mac<slot>", MarkMacros).
 local KEY_PRE = [[
     if down then
         self:SetAttribute("mid", true)
+        local run
+        local target = self:GetFrameRef("target")
+        if target then
+            local slot
+            local id = target:GetID() or 0
+            if id > 0 then
+                local page = tonumber(target:GetEffectiveAttribute("actionpage", button)) or GetActionBarPage()
+                slot = id + (page - 1) * 12
+            else
+                slot = tonumber(target:GetEffectiveAttribute("action", button))
+            end
+            local kind, which, sub
+            if slot then kind, which, sub = GetActionInfo(slot) end
+            if kind == "macro" then
+                if type(which) == "number" and sub ~= "spell" and sub ~= "item" then
+                    run = which
+                else
+                    run = owner:GetAttribute("mac" .. slot)
+                end
+            end
+        end
+        self:SetAttribute("macro", run)
+        self:SetAttribute("macrotext", not run and self:GetAttribute("pass") or nil)
         return
     end
     if not self:GetAttribute("mid") then return false end
@@ -267,11 +298,15 @@ function L.Build(profile)
             -- `plain`: the button itself is pressed, whatever flyout it has
             local function Bind(key, button, plain)
                 if key == hold.key and not built.tap then return end
-                local action = plain and Bars.Press(button, true) or Flyout(button, key, built.tap)
-                    or Bars.Press(button)
+                local fly = not plain and Flyout(button, key, built.tap) or nil
+                local action = fly or Bars.Press(button, plain)
                 local entry = { key = key, action = action, button = button:GetName() }
-                -- tapped, a key sent to another button goes through a button of ours
-                if built.tap and not plain then entry.macro = Macro(action, entry.button) end
+                -- tapped, a key sent to another button goes through a button of ours; one for the bar button
+                -- itself, not its flyout, is told that button, to read what it holds at the press (KEY_PRE)
+                if built.tap and not plain then
+                    entry.macro = Macro(action, entry.button)
+                    if not fly then entry.target = entry.button end
+                end
                 if at[key] then built.binds[at[key]] = entry else
                     built.binds[#built.binds + 1] = entry
                     at[key] = #built.binds
@@ -400,6 +435,53 @@ end
 -- starts shown: as the hold buttons
 local function Mute() return _G[MUTE] or CreateFrame("Button", MUTE, UIParent) end
 
+-- Every bar slot that holds a macro, on the root as "mac<slot>": its place in the list, for KEY_PRE when the
+-- game names the slot's macro by the spell or item it stands for ("macro", spell, "spell"). Others of the same
+-- name are told apart by that spell, as Fallen's Flyouts does (Macros.OnSlot). Set out of a fight only; a
+-- macro is made, renamed or put on a bar out of one too.
+local SLOTS, ACCOUNT_MACROS = 180, 120
+local marked, marksDue = {}, false
+local function Secret(v) return issecretvalue ~= nil and issecretvalue(v) end
+local function MacroOn(slot, list)
+    local ok, kind, id, sub = pcall(GetActionInfo, slot)
+    if not ok or kind ~= "macro" or Secret(id) or Secret(sub) then return nil end
+    if type(id) == "number" and sub ~= "spell" and sub ~= "item" then return id end
+    local name = GetActionText and GetActionText(slot)
+    if type(name) ~= "string" or Secret(name) or name == "" then return nil end
+    local first
+    for _, m in ipairs(list) do
+        if m.name == name then
+            local spell = sub == "spell" and GetMacroSpell and GetMacroSpell(m.place)
+            if spell and not Secret(spell) and spell == id then return m.place end
+            first = first or m.place
+        end
+    end
+    return first
+end
+local function MarkMacros()
+    if not root or not (GetActionInfo and GetNumMacros and GetMacroInfo) then return end
+    if InCombatLockdown() then
+        marksDue = true
+        return
+    end
+    marksDue = false
+    local list = {}
+    local shared, own = GetNumMacros()
+    local function Add(place)
+        local name = GetMacroInfo(place)
+        if type(name) == "string" and not Secret(name) then list[#list + 1] = { place = place, name = name } end
+    end
+    for place = 1, shared or 0 do Add(place) end
+    for place = ACCOUNT_MACROS + 1, ACCOUNT_MACROS + (own or 0) do Add(place) end
+    for slot = 1, SLOTS do
+        local run = MacroOn(slot, list)
+        if marked[slot] ~= run then
+            root:SetAttribute("mac" .. slot, run)
+            marked[slot] = run
+        end
+    end
+end
+
 -- the built plan goes to the secure side; nothing is held after it
 local function Push(built)
     Mute()
@@ -423,8 +505,16 @@ local function Push(built)
             if bind.macro then
                 passed = passed + 1
                 local proxy = Proxy(passed)
+                proxy:SetAttribute("pass", bind.macro)
                 proxy:SetAttribute("macrotext", bind.macro)
+                proxy:SetAttribute("macro", nil)
                 proxy:SetAttribute("mid", nil)
+                if bind.target then
+                    -- no handler frame, so it has no SetFrameRef of its own
+                    SecureHandlerSetFrameRef(proxy, "target", _G[bind.target])
+                else
+                    proxy:SetAttribute("frameref-target", nil)
+                end
                 bind.bound = "CLICK " .. KEY .. passed .. ":LeftButton"
             end
             root:SetAttribute("bkey" .. i .. "_" .. j, bind.key)
@@ -447,6 +537,7 @@ local function Push(built)
     end
     for name in pairs(now) do root:SetAttribute(name, true) end
     published = now
+    MarkMacros()
     root:Execute("local owner, now = self, nil\n" .. BIND)
     quiet = GetTime() + 1
 end
@@ -568,10 +659,24 @@ ns.OnStart(function()
     local events = CreateFrame("Frame")
     events:RegisterEvent("PLAYER_REGEN_ENABLED")
     events:RegisterEvent("UPDATE_BINDINGS")
-    local due = false
+    events:RegisterEvent("ACTIONBAR_SLOT_CHANGED")
+    events:RegisterEvent("UPDATE_MACROS")
+    local due, marking = false, false
     events:SetScript("OnEvent", function(_, event)
         if event == "PLAYER_REGEN_ENABLED" then
+            if marksDue then MarkMacros() end
             if pending then L.Apply() end
+            return
+        end
+        -- a slot's action or the macro list changed: the slots' macros are read again, once for a burst
+        if event == "ACTIONBAR_SLOT_CHANGED" or event == "UPDATE_MACROS" then
+            if not marking then
+                marking = true
+                C_Timer.After(0.2, function()
+                    marking = false
+                    MarkMacros()
+                end)
+            end
             return
         end
         -- our own snippets change bindings too: those are not looked at

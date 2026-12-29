@@ -117,12 +117,21 @@ function Frame:SetAttribute(k, v)
     if self.scripts.OnAttributeChanged then self.scripts.OnAttributeChanged(self, k, v) end
 end
 function Frame:GetAttribute(k) return self.attrs[k] end
--- as the client: a frame ref is kept as an attribute, and only a snippet can ask for it by GetFrameRef
-function Frame:SetFrameRef(label, frame)
-    allowed(self, "SetFrameRef")
-    assert(type(frame) == "table", "SetFrameRef wants a frame")
-    self.attrs["frameref-" .. label] = frame
+-- as the game's SecureButton_GetModifiedAttribute, as far as a test needs: its own, else its parent's when it
+-- says "useparent-<name>"
+function Frame:GetEffectiveAttribute(k)
+    local v = self.attrs[k]
+    if v == nil and self.attrs["useparent-" .. k] and self.parent then v = self.parent.attrs[k] end
+    return v
 end
+-- as the client: a frame ref is kept as an attribute, and only a snippet can ask for it by GetFrameRef
+function SecureHandlerSetFrameRef(owner, label, frame)
+    allowed(owner, "SetFrameRef")
+    assert(type(frame) == "table", "SetFrameRef wants a frame")
+    owner.attrs["frameref-" .. label] = frame
+end
+-- the calls only a secure handler frame has (SecureHandler_OnLoad); any other frame has none of them
+local Handler = { SetFrameRef = SecureHandlerSetFrameRef }
 function Frame:GetFrameRef(label)
     assert(W.secure, "GetFrameRef is a snippet's call: plain code has none")
     return self.attrs["frameref-" .. label]
@@ -135,7 +144,7 @@ function Frame:HookScript(k, fn)
 end
 function Frame:CreateTexture() return region() end
 function Frame:CreateFontString() return region() end
-function Frame:WrapScript(frame, _, body, after)
+function Handler:WrapScript(frame, _, body, after)
     assert(frame.protected, "a wrap runs only on a protected frame")
     frame.wrap, frame.post, frame.header = body, after, self
 end
@@ -195,6 +204,9 @@ function CreateFrame(otype, name, parent, template)
     local f = setmetatable({ name = name, scripts = {}, attrs = {}, shown = true, otype = otype, parent = parent,
         protected = protected }, Frame)
     f.TitleText, f.CloseButton, f.Text = region(), region(), region()
+    if template ~= nil and template:find("SecureHandler") then
+        for call, fn in pairs(Handler) do f[call] = fn end
+    end
     -- the game's key binding button: lit while it waits for its key
     f.template = template
     if template == "KeyBindingFrameBindingButtonTemplate" then
@@ -279,6 +291,24 @@ function GetBindingAction(key, withOverrides)
     end
     return W.base[key] or ""
 end
+-- What a bar slot holds: a spell, the slot's own number, unless a test put a macro there (W.slots[slot] =
+-- { place, sub, id }: its place in the macro list W.macros, and how the game names it, by place or by the spell
+-- it stands for). The macro list is account macros only.
+function GetActionInfo(slot)
+    local m = W.slots[slot]
+    if m then return "macro", m.id or m.place, m.sub or "" end
+    return "spell", slot, "spell"
+end
+function GetActionText(slot)
+    local m = W.slots[slot]
+    return m and W.macros[m.place] and W.macros[m.place].name
+end
+function GetNumMacros() return #W.macros, 0 end
+function GetMacroInfo(place)
+    local m = W.macros[place]
+    if m then return m.name, 1, m.body end
+end
+function GetMacroSpell(place) return W.macros[place] and W.macros[place].spell end
 function SetBinding(key, command)
     W.base[key] = command
     fire("UPDATE_BINDINGS")
@@ -311,7 +341,7 @@ end
 -- a button of the game's: its slot follows its own page, else its bar's
 local function gameButton(name, id, bar, command)
     local b = CreateFrame("CheckButton", name, bar, "ActionBarButtonTemplate, SecureActionButtonTemplate")
-    b.id, b.attrs.type = id, "action"
+    b.id, b.attrs.type, b.attrs["useparent-actionpage"] = id, "action", true
     b.command, b.HotKey = command, region()
     function b:recount() self.action = self.id + ((self.attrs.actionpage or self.parent.attrs.actionpage) - 1) * 12 end
     b:recount()
@@ -341,7 +371,7 @@ local function boot(alone)
     for name in pairs(W and W.frames or {}) do _G[name] = nil end
     W = { frames = {}, all = {}, overrides = {}, queue = {}, tickers = {}, casts = {}, chat = {}, errors = {},
         keyDown = {}, held = {}, base = { ESCAPE = "TOGGLEGAMEMENU", SPACE = "JUMP", Z = "TOGGLESHEATH" },
-        seq = 0, clock = 100, combat = false, walks = 0, bindEvents = 0 }
+        seq = 0, clock = 100, combat = false, walks = 0, bindEvents = 0, slots = {}, macros = {} }
     for i = 1, 6 do W.base[tostring(i)] = "ACTIONBUTTON" .. i end
     W.base["SHIFT-1"] = "ACTIONBUTTON7"
     W.base.F = "MULTIACTIONBAR1BUTTON2"
@@ -380,7 +410,8 @@ local function boot(alone)
         end
     end
     -- one snippet world per session, as the client keeps per header
-    W.env = setmetatable({ newtable = function() return {} end }, { __index = function(t, k)
+    W.env = setmetatable({ newtable = function() return {} end, type = type, tonumber = tonumber,
+        GetActionInfo = GetActionInfo, GetActionBarPage = function() return 1 end }, { __index = function(t, k)
         if k == "seq" then return rawget(t, k) end
         error("snippet read of a missing global: " .. tostring(k))
     end })
@@ -396,16 +427,29 @@ end
 -- a press or release reaching a frame: its wrap first, then what it does
 local click
 -- a secure button's own action, on the press (the game's "cast on key down" is on)
+-- (a macro is cast as "macro <place>")
 local function act(frame)
     if frame.attrs.type == "action" then
-        W.casts[#W.casts + 1] = frame.action
+        local m = W.slots[frame.action]
+        if not m then
+            W.casts[#W.casts + 1] = frame.action
+        elseif not W.inMacro then
+            W.casts[#W.casts + 1] = "macro " .. m.place
+        end
+        -- (as the game: a macro run from within another macro's /click runs nothing, and says nothing)
     elseif frame.attrs.type == "macro" then
+        if frame.attrs.macro then
+            W.casts[#W.casts + 1] = "macro " .. frame.attrs.macro
+            return
+        end
         -- a macro's /click lines click as secure code: a wrapped button takes them
+        W.inMacro = true
         for line in (frame.attrs.macrotext or ""):gmatch("[^\n]+") do
             local name, how, state = line:match("^/click (%S+) (%S+) (%d)$")
             assert(name and W.frames[name], "a macro line the fake client cannot run: " .. line)
             click(W.frames[name], state == "1", how)
         end
+        W.inMacro = false
     end
 end
 function click(frame, down, how)
@@ -436,7 +480,7 @@ function Frame:Click(_, down)
     if self.wrap then error("Invalid 'header' frame handle") end
     click(self, down)
 end
-function Frame:Execute(body)
+function Handler:Execute(body)
     assert(not W.combat, "Execute in a fight")
     W.secure = true
     local ok, err = pcall(assert(load("local self = ...; " .. body, "execute", "t", W.env)), self)
