@@ -94,12 +94,15 @@ local BIND = [[
         end
     end
 ]]
--- Each hold key works one of two ways. Held: the one last pressed and
+-- Each hold key works one of three ways. Held: the one last pressed and
 -- still down is the held one; a release with no press before it (its
 -- press went to a key of another hold) is nothing, and letting one go
--- leaves a tapped layer on. Tapped: a press turns its layer on and it
--- stays ("latched"); a press of the same key with it on, or Escape, turns
--- it off.
+-- leaves a tapped layer on, and goes back to a toggled one. Tapped: a
+-- press turns its layer on and it stays ("latched") for the next key; a
+-- press of the same key with it on, or Escape, turns it off. Toggled
+-- (the button's "toggle"): as tapped, but its keys do not end it, only
+-- the next press of the same key; a held key over it is a while only
+-- ("toggled": the layer to come back to).
 local HOLD_WRAP = [[
     if self:GetAttribute("tap") then
         if not down then return false end
@@ -107,6 +110,7 @@ local HOLD_WRAP = [[
         if button == "cancel" or owner:GetAttribute("layer") == now then now = nil end
 ]] .. UNSWAP .. SWAP .. BIND .. [[
         owner:SetAttribute("latched", now and true or nil)
+        owner:SetAttribute("toggled", self:GetAttribute("toggle") and now or nil)
         owner:SetAttribute("layer", now)
         return false
     end
@@ -125,10 +129,12 @@ local HOLD_WRAP = [[
         local stamp = owner:GetFrameRef("hold" .. i):GetAttribute("stamp")
         if stamp and (not best or stamp > best) then top, best = i, stamp end
     end
-    if top ~= owner:GetAttribute("layer") and (top or not owner:GetAttribute("latched")) then
-        local now = top
+    local back = owner:GetAttribute("toggled")
+    local want = top or back
+    if want ~= owner:GetAttribute("layer") and (want or not owner:GetAttribute("latched")) then
+        local now = want
 ]] .. UNSWAP .. SWAP .. BIND .. [[
-        owner:SetAttribute("latched", nil)
+        owner:SetAttribute("latched", (now and now == back) and true or nil)
         owner:SetAttribute("layer", now)
     end
     return false
@@ -141,6 +147,7 @@ local RESET = "local owner = self\n" .. UNSWAP .. [[
     end
     seq = 0
     owner:SetAttribute("latched", nil)
+    owner:SetAttribute("toggled", nil)
     owner:SetAttribute("layer", nil)
 ]]
 
@@ -162,6 +169,7 @@ local KEY_POST = [[
     local now = nil
 ]] .. UNSWAP .. SWAP .. BIND .. [[
     owner:SetAttribute("latched", nil)
+    owner:SetAttribute("toggled", nil)
     owner:SetAttribute("layer", nil)
 ]]
 
@@ -249,7 +257,9 @@ function L.Build(profile)
     for _, hold in ipairs(profile.holds) do
         if type(hold.key) == "string" and hold.key ~= "" and not seen[hold.key] then
             seen[hold.key] = true
-            local built = { key = hold.key, binds = {}, swaps = {}, lit = {}, source = hold, tap = hold.tap == true }
+            -- toggled: on until the key is pressed again, so its keys are bound straight, as a held one's
+            local built = { key = hold.key, binds = {}, swaps = {}, lit = {}, source = hold, tap = hold.tap == true,
+                toggle = hold.toggle == true and hold.tap ~= true }
             local keys = L.ActionKeys(profile, hold)
             local at = {}
             -- `plain`: the button itself is pressed, whatever flyout it has
@@ -329,7 +339,7 @@ end
 local function Signature(built)
     local parts = {}
     for _, hold in ipairs(built.holds) do
-        parts[#parts + 1] = (hold.tap and "T" or "H") .. hold.key
+        parts[#parts + 1] = (hold.tap and "T" or hold.toggle and "G" or "H") .. hold.key
         for _, bind in ipairs(hold.binds) do
             parts[#parts + 1] = bind.key .. ">" .. bind.action .. (bind.macro and "~" or "")
         end
@@ -381,7 +391,10 @@ local function Push(built)
     local now, passed = {}, 0
     root:SetAttribute("holds", #built.holds)
     for i, hold in ipairs(built.holds) do
-        Button(i):SetAttribute("tap", hold.tap or nil)
+        -- a toggled key's button works on the press alone, as a tapped one's; Escape ends only a tapped layer
+        -- (bound over for as long as a toggled one is on, it would no longer open the game menu)
+        Button(i):SetAttribute("tap", (hold.tap or hold.toggle) or nil)
+        Button(i):SetAttribute("toggle", hold.toggle or nil)
         root:SetAttribute("tap" .. i, hold.tap or nil)
         root:SetAttribute("hkey" .. i, hold.key)
         root:SetAttribute("hname" .. i, HOLD .. i)
@@ -488,6 +501,12 @@ local function Stuck()
     return upFor >= STUCK_AFTER
 end
 
+-- layer i stays on with its key up: tapped or toggled
+local function Latched(i)
+    local hold = plan and plan.holds[i]
+    return hold ~= nil and (hold.tap or hold.toggle)
+end
+
 function L.Changed()
     local held = L.Held()
     ns.Log(("layers: held %s at %.2f"):format(tostring(held), GetTime()))
@@ -498,13 +517,14 @@ function L.Changed()
             if pending then L.Apply() end
         end)
     end
-    -- a tapped layer is on with its key up: nothing is stuck
-    if held and not watch and not (plan and plan.holds[held] and plan.holds[held].tap) then
+    -- a tapped or toggled layer is on with its key up: nothing is stuck
+    if held and not watch and not Latched(held) then
         watch = C_Timer.NewTicker(STUCK_EVERY, function()
-            if not L.Held() then
+            local now = L.Held()
+            if not now or Latched(now) then
                 watch:Cancel()
                 watch = nil
-                if pending then L.Apply() end
+                if pending and not now then L.Apply() end
             elseif Stuck() and not InCombatLockdown() then
                 local key = plan.holds[L.Held()].key
                 ns.Log(("layers: a release of %s was lost, keys put back; the key did \"%s\""):format(key,

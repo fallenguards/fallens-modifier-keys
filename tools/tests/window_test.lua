@@ -201,7 +201,32 @@ check(pick(rows[1].mode, "Tap") and NS.Model.Tap(1) == true and rows[1].mode.Tex
 clickOn(window.boxes[3])
 typeKey("X")
 check(list[3] == "X", "a tapped key can be an action key too")
-check(pick(rows[1].mode, "Hold") and NS.Model.Tap(1) == false, "and back to held")
+check(pick(rows[1].mode, "Toggle") and NS.Model.Toggle(1) == true and NS.Model.Tap(1) == false
+    and rows[1].mode.Text:GetText() == "Toggle", "its drop down sets it to toggle, no longer a tap")
+check(pick(rows[1].mode, "Hold") and NS.Model.Tap(1) == false and NS.Model.Toggle(1) == false, "and back to held")
+-- each way's entry has a tooltip of its own, its name first, said against the other two
+local function tipOf(drop, label)
+    for _, row in ipairs(drop.rows) do
+        if row.label == label and row.tooltip then
+            local lines = {}
+            local function add(_, text) lines[#lines + 1] = text end
+            row.tooltip({ SetText = add, AddLine = add })
+            return lines
+        end
+    end
+    return {}
+end
+local tips = { Hold = tipOf(rows[1].mode, "Hold"), Tap = tipOf(rows[1].mode, "Tap"),
+    Toggle = tipOf(rows[1].mode, "Toggle") }
+for name, lines in pairs(tips) do
+    local others = {}
+    for other in pairs(tips) do
+        if other ~= name and not (lines[2] or ""):find(other, 1, true) then others[#others + 1] = other end
+    end
+    check(lines[1] == name and #others <= (name == "Hold" and 0 or 1),
+        name .. "'s entry has its own tooltip: " .. tostring(lines[2]))
+end
+check(tips.Tap[2]:find("Toggle", 1, true) and tips.Toggle[2]:find("Tap", 1, true), "Tap and Toggle each name the other")
 W.errors = {}
 
 print("== a fight")

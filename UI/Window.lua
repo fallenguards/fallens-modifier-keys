@@ -48,7 +48,18 @@ local TEXT = {
     colTo = "Which bar",
     hold = "Hold",
     tap = "Tap",
-    modeTip = "Hold: its bar is in use while the key is down. Tap: after a tap, for the next key you press.",
+    toggle = "Toggle",
+    modeTip = "Hold: its bar is in use while the key is down. Tap: after a tap, for the next key you press. "
+        .. "Toggle: a tap turns it on, the next tap turns it off.",
+    -- each way's own entry in that menu, said against the other two
+    modeTips = {
+        hold = "On while you hold the key down. Let go and it turns off. Tap and Toggle stay on after you let go.",
+        tap = "Tap the key and it stays on for your next action key, then turns off. Tap it again or press Escape "
+            .. "to turn it off sooner. A key that only switches a bar in place stays on until you tap it again, "
+            .. "as Toggle does.",
+        toggle = "Tap the key to turn it on, and tap it again to turn it off. Unlike Tap, it stays on however many "
+            .. "action keys you press.",
+    },
     addHold = "Add a modifier key",
     keysPress = "Action keys press",
     shows = "%s shows",
@@ -92,6 +103,14 @@ local function Tip(self)
     GameTooltip:Show()
 end
 local function NoTip() GameTooltip:Hide() end
+
+-- a menu entry's own tooltip: its name, then what it says
+local function EntryTip(entry, name, text)
+    entry:SetTooltip(function(tooltip)
+        tooltip:SetText(name)
+        tooltip:AddLine(text, 1, 1, 1, true)
+    end)
+end
 
 local function BarLabel(bar)
     if bar.shown then return bar.title end
@@ -287,10 +306,12 @@ local function Row(n, i, j)
         UI.WaitFor(row)
     end)
     row.mode = Drop(MODE_W, function(_, root)
-        root:CreateRadio(TEXT.hold, function() return not Model.Tap(row.i) end,
-            function() Warn(select(2, Model.SetTap(row.i, false))) end, "hold")
-        root:CreateRadio(TEXT.tap, function() return Model.Tap(row.i) end,
-            function() Warn(select(2, Model.SetTap(row.i, true))) end, "tap")
+        EntryTip(root:CreateRadio(TEXT.hold, function() return not Model.Tap(row.i) and not Model.Toggle(row.i) end,
+            function() Warn(select(2, Model.SetTap(row.i, false))) end, "hold"), TEXT.hold, TEXT.modeTips.hold)
+        EntryTip(root:CreateRadio(TEXT.tap, function() return Model.Tap(row.i) end,
+            function() Warn(select(2, Model.SetTap(row.i, true))) end, "tap"), TEXT.tap, TEXT.modeTips.tap)
+        EntryTip(root:CreateRadio(TEXT.toggle, function() return Model.Toggle(row.i) end,
+            function() Warn(select(2, Model.SetToggle(row.i, true))) end, "toggle"), TEXT.toggle, TEXT.modeTips.toggle)
     end)
     row.mode.tip = TEXT.modeTip
     row.mode:HookScript("OnEnter", Tip)

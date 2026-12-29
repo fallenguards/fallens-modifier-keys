@@ -204,18 +204,31 @@ function M.SetKey(i, pressed)
     return Done()
 end
 
--- How hold i works. Tapped: its layer stays on for the next key. Held (as
--- it starts): its layer is on while the key is down.
+-- How hold i works. Tapped: its layer stays on for the next key. Toggled:
+-- a tap turns its layer on and the next tap turns it off. Held (as it
+-- starts): its layer is on while the key is down. Setting one clears the
+-- other.
 function M.SetTap(i, on)
     if Profiles.Busy() then return nil, TEXT.fight end
     local hold = Data().holds[i]
     if not hold then return nil end
-    hold.tap = on and true or nil
+    hold.tap, hold.toggle = on and true or nil, nil
     return Done()
 end
 function M.Tap(i)
     local hold = Data().holds[i]
     return hold ~= nil and hold.tap == true
+end
+function M.SetToggle(i, on)
+    if Profiles.Busy() then return nil, TEXT.fight end
+    local hold = Data().holds[i]
+    if not hold then return nil end
+    hold.toggle, hold.tap = on and true or nil, nil
+    return Done()
+end
+function M.Toggle(i)
+    local hold = Data().holds[i]
+    return hold ~= nil and hold.toggle == true
 end
 function M.AnyTap()
     for _, hold in ipairs(Data().holds) do
@@ -260,6 +273,9 @@ function M.Seed()
             if type(hold.key) ~= "string" or hold.key == "" then hold.key = false end
             if type(hold.lines) ~= "table" then hold.lines = {} end
             if type(hold.binds) ~= "table" then hold.binds = {} end
+            -- tapped or toggled, not both
+            if hold.tap ~= true then hold.tap = nil end
+            if hold.toggle ~= true or hold.tap then hold.toggle = nil end
         end
     end
     local keys = data.keys

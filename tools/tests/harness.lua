@@ -77,8 +77,11 @@ function Frame:GenerateMenu()
     local drop = self
     drop.rows, drop.Text = {}, drop.Text or region()
     drop.fill(drop, { CreateRadio = function(_, label, isOn, pick, data)
-        drop.rows[#drop.rows + 1] = { label = label, pick = function() pick(data) end }
+        local row = { label = label, pick = function() pick(data) end }
+        drop.rows[#drop.rows + 1] = row
         if isOn(data) then drop.Text:SetText(label) end
+        -- the game's entry: it can carry a tooltip of its own, drawn while the entry is hovered
+        return { SetTooltip = function(_, fn) row.tooltip = fn end }
     end })
 end
 function Frame:Hide()
