@@ -12,7 +12,9 @@ ns.Layers = L
 local Bars, Profiles = ns.Bars, ns.Profiles
 
 local ROOT, HOLD, KEY = "FallensModifierKeysRoot", "FallensModifierKeysHold", "FallensModifierKeysKey"
-L.ROOT, L.HOLD, L.KEY = ROOT, HOLD, KEY
+-- a key bound to this button does nothing: it has no action and no script
+local MUTE = "FallensModifierKeysMute"
+L.ROOT, L.HOLD, L.KEY, L.MUTE = ROOT, HOLD, KEY, MUTE
 -- Fallen's Flyouts binds from a root of its own. The two agreed: a hold key
 -- is never a key of a flyout, a layer key sent to a button with a flyout is
 -- bound to what that addon names (the flyout opens), and the keys of an
@@ -308,6 +310,18 @@ function L.Build(profile)
                     built.lit[#built.lit + 1] = { button = bind.button, key = bind.key }
                 end
             end
+            -- A button that shows a key of this layer answers to that key alone: its own keys do
+            -- nothing while the layer is on. A hold key stays a hold key.
+            for _, piece in ipairs(built.lit) do
+                local button = piece.key and Bars.Named(piece.button)
+                for _, key in ipairs(button and Bars.Keys(button) or {}) do
+                    if not holdKeys[key] and not at[key] then
+                        built.binds[#built.binds + 1] = { key = key, action = "CLICK " .. MUTE .. ":LeftButton",
+                            mute = true }
+                        at[key] = #built.binds
+                    end
+                end
+            end
             out.holds[#out.holds + 1] = built
         end
     end
@@ -383,8 +397,12 @@ local function Proxy(n)
     return button
 end
 
+-- starts shown: as the hold buttons
+local function Mute() return _G[MUTE] or CreateFrame("Button", MUTE, UIParent) end
+
 -- the built plan goes to the secure side; nothing is held after it
 local function Push(built)
+    Mute()
     Root():Execute(RESET)
     ClearOverrideBindings(root)
     if _G[FLYOUTS_ROOT] then root:SetFrameRef("flyouts", _G[FLYOUTS_ROOT]) end
