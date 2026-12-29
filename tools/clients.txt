@@ -1,0 +1,55 @@
+# Game names the shipped files use, their kind, and the clients that have each (tools/clients.py).
+# Written by `python3 tools/clients.py scan`. A global some client lacks is read only behind a guard;
+# a template or atlas must be on every client; "other" is a string that is no game name.
+# Clients: era tbc mop forever retail
+
+UI-HUD-ActionBar-IconFrame-FlyoutBorderShadow atlas     era tbc mop forever retail
+UI-HUD-ActionBar-IconFrame-Mouseover     atlas     era tbc mop forever retail
+C_Timer                                  global    era tbc mop forever retail
+ClearOverrideBindings                    global    era tbc mop forever retail
+CreateFrame                              global    era tbc mop forever retail
+CreateKeyChordStringUsingMetaKeyState    global    era tbc mop forever retail
+DEFAULT_CHAT_FRAME                       global    era tbc mop forever retail
+EnumerateFrames                          global    era tbc mop forever retail
+FallensFlyouts_KeyTarget                 global  # lacking: era, tbc, mop, forever, retail
+FallensFlyouts_Layers                    global  # lacking: era, tbc, mop, forever, retail
+FallensFlyouts_LayersChanged             global  # lacking: era, tbc, mop, forever, retail
+FallensFlyouts_Watch                     global  # lacking: era, tbc, mop, forever, retail
+GRAY_FONT_COLOR                          global    era tbc mop forever retail
+GameTooltip                              global    era tbc mop forever retail
+GetActionInfo                            global    era tbc mop forever retail
+GetActionText                            global    era tbc mop forever retail
+GetBindingAction                         global    era tbc mop forever retail
+GetBindingName                           global    era tbc mop forever retail
+GetBindingText                           global    era tbc mop forever retail
+GetCursorPosition                        global    era tbc mop forever retail
+GetMacroInfo                             global    era tbc mop forever retail
+GetMacroSpell                            global    forever retail  # lacking: era, tbc, mop
+GetMinimapShape                          global  # lacking: era, tbc, mop, forever, retail
+GetNumMacros                             global    era tbc mop forever retail
+GetRealmName                             global    era tbc mop forever retail
+GetTime                                  global    era tbc mop forever retail
+GetUnitName                              global    era tbc mop forever retail
+InCombatLockdown                         global    era tbc mop forever retail
+IsKeyDown                                global    era tbc mop forever retail
+IsMouseButtonDown                        global    era tbc mop forever retail
+KEY_BOUND                                global    era tbc mop forever retail
+Minimap                                  global    era tbc mop forever retail
+NOT_BOUND                                global    era tbc mop forever retail
+NineSliceUtil                            global    era tbc mop forever retail
+SETTINGS_BIND_KEY_TO_COMMAND_OR_CANCEL   global    era tbc mop forever retail
+SecureHandlerSetFrameRef                 global    era tbc mop forever retail
+Settings                                 global    era tbc mop forever retail
+UIErrorsFrame                            global    era tbc mop forever retail
+UIParent                                 global    era tbc mop forever retail
+UnitClass                                global    era tbc mop forever retail
+UnitGUID                                 global    era tbc mop forever retail
+UnitName                                 global    era tbc mop forever retail
+hooksecurefunc                           global    era tbc mop forever retail
+issecretvalue                            global    era tbc mop forever retail
+KeyBindingFrameBindingButtonTemplate     template  era tbc mop forever retail
+SecureActionButtonTemplate               template  era tbc mop forever retail
+SecureHandlerBaseTemplate                template  era tbc mop forever retail
+UIPanelButtonTemplate                    template  era tbc mop forever retail
+UIPanelCloseButton                       template  era tbc mop forever retail
+WowStyle1DropdownTemplate                template  era tbc mop forever retail
