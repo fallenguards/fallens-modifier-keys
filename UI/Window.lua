@@ -4,7 +4,7 @@ local _, ns = ...
 -- luacheck: read globals CreateFrame UIParent InCombatLockdown C_Timer GetTime GameTooltip GetBindingText
 -- luacheck: read globals CreateKeyChordStringUsingMetaKeyState NineSliceUtil
 -- luacheck: read globals GRAY_FONT_COLOR NOT_BOUND KEY_BOUND SETTINGS_BIND_KEY_TO_COMMAND_OR_CANCEL
--- luacheck: read globals CreateColor
+-- luacheck: read globals CreateColor SetOverrideBindingClick ClearOverrideBindings
 
 -- The setup: the action keys, the modifier keys, each on a line. It stands
 -- in a window of its own (/fmk, the minimap button; by itself the first
@@ -15,6 +15,7 @@ ns.Window = UI
 local Model, Bars, Profiles, Casts = ns.Model, ns.Bars, ns.Profiles, ns.Casts
 
 local NAME, TITLE = "FallensModifierKeysWindow", ns.TITLE
+local ESCAPE = NAME .. "Escape"
 local WIDTH, EDGE, TOP, GAP, LINE = 580, 18, 44, 8, 24
 local INSIDE = WIDTH - EDGE * 2
 -- one line of a modifier key: key, how it works, what changes, the bar, minus, plus
@@ -127,14 +128,6 @@ local function Tip(self)
     GameTooltip:Show()
 end
 local function NoTip() GameTooltip:Hide() end
-
--- a menu entry's own tooltip: its name, then what it says
-local function EntryTip(entry, name, text)
-    entry:SetTooltip(function(tooltip)
-        tooltip:SetText(name)
-        tooltip:AddLine(text, 1, 1, 1, true)
-    end)
-end
 
 local function BarLabel(bar)
     if bar.shown then return bar.title end
@@ -266,7 +259,7 @@ local function ShowKey(button, text, full, waiting)
 end
 
 local function Drop(width, fill)
-    local drop = CreateFrame("DropdownButton", nil, home or window, "WowStyle1DropdownTemplate")
+    local drop = ns.List.Drop(home or window)
     drop:SetWidth(width)
     drop:SetupMenu(fill)
     return drop
@@ -334,11 +327,11 @@ local function Row(n, i, j)
         UI.WaitFor(row)
     end)
     row.mode = Drop(MODE_W, function(_, root)
-        EntryTip(root:CreateRadio(TEXT.hold, function() return not Model.Tap(row.i) and not Model.Toggle(row.i) end,
+        ns.List.Tip(root:CreateRadio(TEXT.hold, function() return not Model.Tap(row.i) and not Model.Toggle(row.i) end,
             function() Warn(select(2, Model.SetTap(row.i, false))) end, "hold"), TEXT.hold, TEXT.modeTips.hold)
-        EntryTip(root:CreateRadio(TEXT.tap, function() return Model.Tap(row.i) end,
+        ns.List.Tip(root:CreateRadio(TEXT.tap, function() return Model.Tap(row.i) end,
             function() Warn(select(2, Model.SetTap(row.i, true))) end, "tap"), TEXT.tap, TEXT.modeTips.tap)
-        EntryTip(root:CreateRadio(TEXT.toggle, function() return Model.Toggle(row.i) end,
+        ns.List.Tip(root:CreateRadio(TEXT.toggle, function() return Model.Toggle(row.i) end,
             function() Warn(select(2, Model.SetToggle(row.i, true))) end, "toggle"), TEXT.toggle, TEXT.modeTips.toggle)
     end)
     row.mode.tip = TEXT.modeTip
@@ -466,6 +459,19 @@ local function Line(piece, y, gap)
     return y + piece:GetStringHeight() + (gap or GAP)
 end
 
+-- Escape shuts what is open in the window, then the window. The key itself is lent to a button of the window's
+-- while it is up: no other key is touched, and the window is in none of the game's own lists of what Escape shuts.
+-- A fight shuts the window before the game locks its keys, so Escape is always given back.
+local function Escape()
+    local button = CreateFrame("Button", ESCAPE, shell)
+    button:RegisterForClicks("AnyDown")
+    button:SetScript("OnClick", function()
+        if not ns.List.Shut() then UI.Close() end
+    end)
+    shell:SetScript("OnShow", function() SetOverrideBindingClick(shell, true, "ESCAPE", ESCAPE) end)
+    shell:SetScript("OnHide", function() ClearOverrideBindings(shell) end)
+end
+
 local function Build()
     -- starts shown: hidden before its OnShow is set
     shell = CreateFrame("Frame", NAME, UIParent)
@@ -491,6 +497,7 @@ local function Build()
     shell:RegisterForDrag("LeftButton")
     shell:SetScript("OnDragStart", shell.StartMoving)
     shell:SetScript("OnDragStop", shell.StopMovingOrSizing)
+    Escape()
     -- every control sits on this: in the window, or on the page in the game's options
     window = CreateFrame("Frame", nil, shell)
     window:SetWidth(WIDTH)

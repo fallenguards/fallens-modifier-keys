@@ -129,6 +129,8 @@ release("1")
 check(fly.provider.Held() == false and does("5") == "ACTIONBUTTON5", "let go: 5 is the main bar's fifth")
 
 print("== a hold key pressed while a flyout is open")
+check(NS.Window.Shown(), "the setup came up by itself, a first login")
+NS.Window.Close()
 fly.open(3)
 check(does("1") == "CLICK FallensFlyoutsEntry3_1:LeftButton", "the hold key is that flyout's first pick while it is open")
 press("1")

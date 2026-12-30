@@ -6,6 +6,7 @@
 UI-HUD-ActionBar-IconFrame-FlyoutBorderShadow atlas     era tbc mop forever retail
 UI-HUD-ActionBar-IconFrame-Mouseover     atlas     era tbc mop forever retail
 AUTO_SELF_CAST_KEY_TEXT                  global    era tbc mop forever retail
+C_Texture                                global    era tbc mop forever retail
 C_Timer                                  global    era tbc mop forever retail
 ClearOverrideBindings                    global    era tbc mop forever retail
 CreateColor                              global    era tbc mop forever retail
@@ -22,25 +23,33 @@ GRAY_FONT_COLOR                          global    era tbc mop forever retail
 GameTooltip                              global    era tbc mop forever retail
 GetActionInfo                            global    era tbc mop forever retail
 GetActionText                            global    era tbc mop forever retail
+GetBinding                               global    era tbc mop forever retail
 GetBindingAction                         global    era tbc mop forever retail
+GetBindingKey                            global    era tbc mop forever retail
 GetBindingName                           global    era tbc mop forever retail
 GetBindingText                           global    era tbc mop forever retail
 GetCursorPosition                        global    era tbc mop forever retail
 GetMacroInfo                             global    era tbc mop forever retail
 GetMacroSpell                            global    forever retail  # lacking: era, tbc, mop
 GetMinimapShape                          global  # lacking: era, tbc, mop, forever, retail
+GetNumBindings                           global    era tbc mop forever retail
 GetNumMacros                             global    era tbc mop forever retail
 GetRealmName                             global    era tbc mop forever retail
 GetTime                                  global    era tbc mop forever retail
 GetUnitName                              global    era tbc mop forever retail
 InCombatLockdown                         global    era tbc mop forever retail
+InputUtil                                global    era tbc mop forever retail
 IsKeyDown                                global    era tbc mop forever retail
 IsMouseButtonDown                        global    era tbc mop forever retail
 KEY_BOUND                                global    era tbc mop forever retail
+MenuInputContext                         global    era tbc mop forever retail
 Minimap                                  global    era tbc mop forever retail
 NOT_BOUND                                global    era tbc mop forever retail
 NineSliceUtil                            global    era tbc mop forever retail
+PlaySound                                global    era tbc mop forever retail
 SETTINGS_BIND_KEY_TO_COMMAND_OR_CANCEL   global    era tbc mop forever retail
+SOUNDKIT                                 global    era tbc mop forever retail
+ScrollUtil                               global    era tbc mop forever retail
 SecureHandlerSetFrameRef                 global    era tbc mop forever retail
 SetOverrideBindingClick                  global    era tbc mop forever retail
 Settings                                 global    era tbc mop forever retail

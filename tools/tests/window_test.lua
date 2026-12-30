@@ -404,5 +404,76 @@ check(ok == nil and why == NS.Model.TEXT.fight and kept("self") == "BUTTON5" and
 W.combat = false
 fire("PLAYER_REGEN_ENABLED")
 
+print("== the gamepad UI: a drop down opens a list of the addon's own")
+W.shown = nil
+NS.Window.Open()
+NS.Model.AddHold("K")
+local list = NS.List
+local line
+for _, r in ipairs(rows) do
+    if r.what:IsShown() then line = r end
+end
+line.mode:OpenMenu()
+check(W.menus == 1 and list.Owner() == nil, "with it off the game's own menu opens")
+W.padUI = true
+for _, drop in ipairs({ line.mode, line.what, line.to, window.keysDrop, window.profiles, window.castProfiles }) do
+    drop:OpenMenu()
+    check(W.menus == 1 and list.Owner() == drop, "with it on the game's menu stays shut and the list is up: "
+        .. tostring(list.Row(1).words:GetText()))
+    list.Close()
+end
+line.mode:OpenMenu()
+check(list.Row(1).ticked:IsShown() and not list.Row(2).ticked:IsShown() and list.Row(3).words:GetText() == "Toggle"
+    and list.Row(4) and not list.Row(4):IsShown(), "Hold, Tap, Toggle, the one in use ticked, no row left from a longer list")
+clickOn(list.Row(3))
+check(list.Owner() == nil and line.mode.Text:GetText() == "Toggle" and NS.Model.Toggle(line.i), "a click picks Toggle and shuts the list")
+line.to:OpenMenu()
+line.to:OpenMenu()
+check(list.Owner() == nil, "the drop down clicked again shuts it")
+line.to:OpenMenu()
+fire("GLOBAL_MOUSE_DOWN")
+check(list.Owner() == nil, "so does a click anywhere else")
+line.to:OpenMenu()
+NS.Window.Close()
+check(list.Owner() == nil, "and shutting the window")
+W.padUI = false
+
+print("== Escape")
+-- pressed as the game runs it: the button its binding clicks; true where the key is the game's own
+local function escape()
+    local name = GetBindingAction("ESCAPE", true):match("^CLICK (.+):LeftButton$")
+    if not name then return true end
+    clickOn(_G[name])
+    return false
+end
+line.mode:CloseMenu()
+check(escape(), "with the setup shut Escape is the game's")
+NS.Window.Open()
+line.mode:OpenMenu()
+check(not escape() and not line.mode:IsMenuOpen() and NS.Window.Shown(), "Escape shuts an open menu first, the setup stays")
+W.padUI = true
+line.mode:OpenMenu()
+check(not escape() and list.Owner() == nil and NS.Window.Shown(), "the same for the list of our own")
+W.padUI = false
+check(not escape() and not NS.Window.Shown(), "Escape shuts the setup, and the game menu stays away")
+check(escape(), "the next Escape is the game's again")
+NS.Window.Open()
+clickOn(line.key)
+typeKey("ESCAPE")
+check(W.focus == nil and NS.Window.Shown(), "while a key is waited for, Escape ends the wait alone")
+fire("PLAYER_REGEN_DISABLED")
+W.combat = true
+check(escape() and not NS.Window.Shown(), "a fight shuts the setup and Escape is the game's in it")
+W.combat = false
+fire("PLAYER_REGEN_ENABLED")
+
+-- no file of the addon's opens a menu of the game's past that list
+for _, file in ipairs(tocFiles()) do
+    if file ~= "UI/List.lua" then
+        local f = assert(io.open(file)); local text = f:read("a"); f:close()
+        check(not text:find("DropdownTemplate") and not text:find("MenuUtil"), file .. " makes no menu of its own")
+    end
+end
+
 print(fails == 0 and "WINDOW TEST: PASS" or ("WINDOW TEST: FAIL (" .. fails .. ")"))
 os.exit(fails == 0 and 0 or 1)

@@ -38,7 +38,8 @@ for _, m in ipairs({ "ClearAllPoints", "RegisterForClicks", "EnableMouse", "SetA
     "SetJustifyH", "SetJustifyV", "SetFrameStrata", "SetMovable", "SetClampedToScreen", "RegisterForDrag",
     "SetAutoFocus", "SetFontObject", "SetTextColor", "SetWordWrap", "SetBlendMode", "SetMaxLetters",
     "StartMoving", "StopMovingOrSizing", "SetToplevel", "SetNormalFontObject", "SetHighlightFontObject",
-    "SetAlpha", "SetHighlightTexture", "AddLine", "SetBackdrop", "SetBackdropBorderColor", "SetGradient" }) do
+    "SetAlpha", "SetHighlightTexture", "AddLine", "SetBackdrop", "SetBackdropBorderColor", "SetGradient",
+    "UnregisterEvent", "SetScrollChild", "SetVerticalScroll", "SetHideIfUnscrollable", "Raise" }) do
     Frame[m] = noop
 end
 local function region() return setmetatable({ scripts = {}, attrs = {}, shown = true }, Frame) end
@@ -79,17 +80,39 @@ function Frame:GenerateMenu()
     local drop = self
     drop.rows, drop.Text = {}, drop.Text or region()
     drop.fill(drop, { CreateRadio = function(_, label, isOn, pick, data)
-        local row = { label = label, pick = function() pick(data) end }
+        local row = { label = label, pick = function() pick(data) end, on = function() return isOn(data) == true end }
         drop.rows[#drop.rows + 1] = row
         if isOn(data) then drop.Text:SetText(label) end
         -- the game's entry: it can carry a tooltip of its own, drawn while the entry is hovered
         return { SetTooltip = function(_, fn) row.tooltip = fn end }
     end })
 end
+-- the game's own menu of a drop down: opening it is counted. Its rows as the client describes them, and a pick.
+function Frame:OpenMenu() W.menus = W.menus + 1; self.menuUp = true end
+function Frame:IsMenuOpen() return self.menuUp == true end
+function Frame:CloseMenu() self.menuUp = false end
+function Frame:GetMenuDescription()
+    local rows = {}
+    for i, row in ipairs(self.rows) do
+        rows[i] = { text = row.label, IsSelected = row.on, row = row }
+    end
+    return { EnumerateElementDescriptions = function() return ipairs(rows) end }
+end
+function Frame:Pick(description) description.row.pick() end
+function Frame:IsMouseOver() return W.over == self end
+function Frame:GetBottom() return 400 end
 function Frame:Hide()
     if not self.shown then return end
+    -- as the game: what was in view inside it hears that it is hidden too
+    local inside = {}
+    for _, f in ipairs(self:IsVisible() and W.all or {}) do
+        local parent = f ~= self and f.scripts.OnHide and f:IsVisible() and f.parent
+        while parent and parent ~= self do parent = parent.parent end
+        if parent then inside[#inside + 1] = f end
+    end
     self.shown = false
     if self.scripts.OnHide then self.scripts.OnHide(self) end
+    for _, f in ipairs(inside) do f.scripts.OnHide(f) end
 end
 function Frame:Show()
     if self.shown then return end
@@ -262,6 +285,8 @@ end
 function IsKeyDown(key) return W.keyDown[key] or false end
 function IsMouseButtonDown(name) return W.keyDown[(name:upper())] or false end
 function GetBindingText(key) return key end
+-- the gamepad UI, on when a test turns it on
+InputUtil = { IsGamepadUIEnabled = function() return W.padUI == true end }
 GRAY_FONT_COLOR = { WrapTextInColorCode = function(_, text) return text end }
 NOT_BOUND, KEY_BOUND = "Not Bound", "Key Bound Successfully"
 KEY_UNBOUND_ERROR = "%s Function is Now Unbound!"
@@ -333,6 +358,13 @@ function GetBindingKey(command)
     table.sort(keys)
     return table.unpack(keys)
 end
+-- the game's own list of what can be bound, each with every key it holds
+function GetNumBindings() return 1 + #GAME_BARS * 12 end
+function GetBinding(n)
+    if n == 1 then return "TOGGLEAUTORUN", "MOVEMENT", GetBindingKey("TOGGLEAUTORUN") end
+    local command = GAME_BARS[(n - 2) // 12 + 1][1] .. ((n - 2) % 12 + 1)
+    return command, "ACTIONBAR", GetBindingKey(command)
+end
 function GetCurrentBindingSet() return 1 end
 function SaveBindings(set)
     assert(set == 1, "SaveBindings wants the binding set in use")
@@ -340,7 +372,7 @@ function SaveBindings(set)
 end
 
 -- the game's bars: command stem, button name stem, the page the bar shows
-local GAME_BARS = {
+GAME_BARS = {
     { "ACTIONBUTTON", "ActionButton", 1, "MainActionBar" },
     { "MULTIACTIONBAR1BUTTON", "MultiBarBottomLeftButton", 6, "MultiBarBottomLeft" },
     { "MULTIACTIONBAR2BUTTON", "MultiBarBottomRightButton", 5, "MultiBarBottomRight" },
@@ -397,7 +429,7 @@ local function boot(alone)
     W = { frames = {}, all = {}, overrides = {}, queue = {}, tickers = {}, casts = {}, chat = {}, errors = {},
         keyDown = {}, held = {}, base = { ESCAPE = "TOGGLEGAMEMENU", SPACE = "JUMP", Z = "TOGGLESHEATH" },
         seq = 0, clock = 100, combat = false, walks = 0, bindEvents = 0, slots = {}, macros = {}, aim = {},
-        saved = 0 }
+        saved = 0, menus = 0 }
     for i = 1, 6 do W.base[tostring(i)] = "ACTIONBUTTON" .. i end
     W.base["SHIFT-1"] = "ACTIONBUTTON7"
     W.base.F = "MULTIACTIONBAR1BUTTON2"
@@ -480,6 +512,9 @@ local function act(frame)
             click(W.frames[name], state == "1", how)
         end
         W.inMacro = false
+    elseif not frame.protected and frame.scripts.OnClick then
+        -- a plain button takes the click in its own script
+        frame.scripts.OnClick(frame, "LeftButton", true)
     end
 end
 function click(frame, down, how)
