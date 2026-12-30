@@ -1,5 +1,6 @@
 local _, ns = ...
 -- luacheck: read globals UIParent GetTime GetBindingAction EnumerateFrames
+-- luacheck: read globals GetNumBindings GetBinding GetBindingKey
 
 -- Action bars, whoever made them, found by what they are.
 local B = {}
@@ -24,6 +25,8 @@ local OTHER_KEYS = {
     "HOME", "END", "PAGEUP", "PAGEDOWN", "UP", "DOWN", "LEFT", "RIGHT", "NUMPADDIVIDE", "NUMPADMULTIPLY",
     "NUMPADMINUS", "NUMPADPLUS", "NUMPADDECIMAL", "MOUSEWHEELUP", "MOUSEWHEELDOWN",
 }
+-- the clicks a key saved on another addon's bar button sends it
+local CLICKS = { "LeftButton", "Keybind", "HOTKEY" }
 -- the game's gamepad mode has bars and a bind dialog of its own: not ours to switch
 local PAD_FRAMES = "^Gamepad"
 -- nor are the game's bars that come and go by themselves: vehicle, totems
@@ -54,12 +57,43 @@ local function Universe()
     return universe
 end
 
+-- a controller's button, alone or with a modifier: the gamepad mode's own; and the two mouse buttons that click
+local function Left(key)
+    local base = key:match("^.*%-(.+)$") or key
+    return base:find("^PAD") ~= nil or base == "BUTTON1" or base == "BUTTON2"
+end
+
+-- Every key to look at: the ones above, and any other the game has bound (Caps Lock, the keys of a keyboard
+-- that is not a US one), read from its own list and from the keys saved on other addons' bar buttons.
+local function Keyboard()
+    local out, seen = {}, {}
+    local function Add(key)
+        if type(key) ~= "string" or key == "" or seen[key] then return end
+        seen[key] = true
+        out[#out + 1] = key
+    end
+    local function AddBound(...)
+        for i = 1, select("#", ...) do
+            local key = select(i, ...)
+            if type(key) == "string" and not Left(key) then Add(key) end
+        end
+    end
+    for _, key in ipairs(Universe()) do Add(key) end
+    for n = 1, GetNumBindings() do AddBound(select(3, GetBinding(n))) end
+    for _, bar in ipairs(B.List()) do
+        for _, button in ipairs(bar.page and {} or bar.buttons) do
+            for _, how in ipairs(CLICKS) do AddBound(GetBindingKey("CLICK " .. button:GetName() .. ":" .. how)) end
+        end
+    end
+    return out
+end
+
 -- what every key does now: action to its keys
 function B.KeyMap(fresh)
     local now = GetTime()
     if not fresh and keyMap and now - keyMapAt < 1 then return keyMap end
     keyMap, keyMapAt = {}, now
-    for _, key in ipairs(Universe()) do
+    for _, key in ipairs(Keyboard()) do
         local action = masked[key] and GetBindingAction(key) or GetBindingAction(key, true)
         if action and action ~= "" then
             local keys = keyMap[action]

@@ -283,6 +283,8 @@ FallensModifierKeysDB = nil
 boot()
 flush(4)
 M = NS.Model
+check(NS.Window.Shown(), "the setup came up by itself, a first login")
+NS.Window.Close()
 check(M.AddHold("1") == 1 and M.AddHold("2") == 2, "1 and 2 become hold keys, though they are action keys")
 check(M.SetTap(1, true) == true and M.SetTap(2, true) == true, "both are set to work by a tap")
 check(does("1") == HOLD1, "1 is bound to its hold button")
@@ -307,6 +309,12 @@ tap("1")
 casts = #W.casts
 tap("ESCAPE")
 check(held() == nil and #W.casts == casts and does("ESCAPE") == "TOGGLEGAMEMENU", "Escape ends it and casts nothing")
+NS.Window.Open()
+tap("1")
+tap("ESCAPE")
+check(held() == nil and NS.Window.Shown(), "with the setup open, Escape ends the tapped key first")
+tap("ESCAPE")
+check(not NS.Window.Shown() and does("ESCAPE") == "TOGGLEGAMEMENU", "and then shuts the setup")
 tap("1")
 press("4")
 check(cast() == 64 and held() == 1, "the next key held down: cast on its press, the layer on until it is let go")
@@ -546,6 +554,47 @@ check(does("T"):find("FallensModifierKeysHold") ~= nil and NS.Model.CastNote("se
     "T is a modifier key in these bars: it works as one, and the window says so: " .. tostring(NS.Model.CastNote("self")))
 M.RemoveHold(#NS.Profiles.Data().holds)
 check(does("T") == SELFCLICK and NS.Model.CastNote("self") == nil, "taken off there, T casts at the player again")
+
+print("== keys that are on no US keyboard, and Caps Lock")
+FallensModifierKeysDB = nil
+barWorld = "game"
+preload = function()
+    for i = 1, 6 do W.base[tostring(i)] = nil end
+    W.base["&"], W.base["\u{C9}"], W.base["SHIFT-\u{C9}"] = "ACTIONBUTTON1", "ACTIONBUTTON2", "ACTIONBUTTON3"
+    W.base.CAPSLOCK, W.base.PADDUP = "ACTIONBUTTON4", "ACTIONBUTTON5"
+    W.base["SHIFT-PADDUP"], W.base["SHIFT-BUTTON1"] = "ACTIONBUTTON6", "ACTIONBUTTON8"
+    W.base["\u{D9}"] = "MULTIACTIONBAR1BUTTON2"
+end
+boot()
+flush(4)
+M = NS.Model
+local spots = M.Spots()
+check(spots[1] == "&" and spots[2] == "\u{C9}" and spots[3] == "SHIFT-\u{C9}" and spots[4] == "CAPSLOCK",
+    "the main bar's keys are read, whatever keyboard they are on: " .. tostring(spots[1]) .. " " .. tostring(spots[2])
+    .. " " .. tostring(spots[3]) .. " " .. tostring(spots[4]))
+check(spots[5] == false and spots[6] == false and spots[8] == false, "a controller's buttons and the left mouse button are not action keys")
+M.AddHold("Z")
+press("Z")
+check(does("&") == "MULTIACTIONBAR1BUTTON1" and does("CAPSLOCK") == "MULTIACTIONBAR1BUTTON4",
+    "held: they press the second bar: " .. does("&") .. ", " .. does("CAPSLOCK"))
+check(does("\u{D9}") == "CLICK " .. NS.Layers.MUTE .. ":LeftButton", "held: the second bar's own such key does nothing")
+tap("\u{C9}")
+check(cast() == 62, "held: a press casts the second bar's second: " .. tostring(cast()))
+release("Z")
+check(does("&") == "ACTIONBUTTON1", "let go: they are the main bar's again")
+-- saved on another addon's button, which is in no list of the game's
+FallensModifierKeysDB = nil
+barWorld = "own"
+preload = function()
+    W.base["\u{C9}"], W.base.CAPSLOCK = "CLICK OwnBarButton5:Keybind", "CLICK OwnBarButton6:LeftButton"
+    W.base.PAUSE = "CLICK OwnBarButton7:HOTKEY"
+end
+boot()
+flush(4)
+local own = NS.Bars.Bar("@OwnBar2")
+check(own and NS.Bars.Keys(own.buttons[1])[1] == "\u{C9}" and NS.Bars.Keys(own.buttons[2])[1] == "CAPSLOCK"
+    and NS.Bars.Keys(own.buttons[3])[1] == "PAUSE", "another addon's bar: its buttons' saved keys are read too")
+preload = nil
 
 print(fails == 0 and "LAYERS TEST: PASS" or ("LAYERS TEST: FAIL (" .. fails .. ")"))
 os.exit(fails == 0 and 0 or 1)
