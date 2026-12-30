@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.3.1] - 2026-12-30
+
+### Changed
+- Escape now closes the setup window.
+
+### Fixed
+- Action keys such as Caps Lock, and those on French, German and other keyboards, can no longer be missing from the setup.
+
 ## [1.3.0] - 2026-12-29
 
 ### Added
